@@ -5,6 +5,7 @@ the process's stderr. They use the real service with a fake network client, so
 they hold across changes to the MCP framework underneath.
 """
 
+from importlib.metadata import version
 import json
 from pathlib import Path
 
@@ -52,7 +53,7 @@ def test_initialize_reports_server_identity_and_tools_capability(session):
     result = session.initialize_result
 
     assert result["serverInfo"]["name"] == "ask-piazza"
-    assert result["serverInfo"]["version"] == "0.1.0"
+    assert result["serverInfo"]["version"] == version("ask-piazza")
     assert "tools" in result["capabilities"]
 
 

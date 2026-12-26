@@ -10,7 +10,7 @@ def load_project_env() -> None:
     if not PROJECT_ENV_PATH.exists():
         return
 
-    for line in PROJECT_ENV_PATH.read_text().splitlines():
+    for line in PROJECT_ENV_PATH.read_text(encoding="utf-8").splitlines():
         line = line.strip()
         if not line or line.startswith("#") or "=" not in line:
             continue

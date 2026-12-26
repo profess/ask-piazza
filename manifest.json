@@ -1,0 +1,36 @@
+{
+  "manifest_version": "0.4",
+  "name": "ask-piazza",
+  "display_name": "Ask Piazza",
+  "version": "0.2.0",
+  "description": "Ask Claude about your Piazza courses. Read-only and unofficial.",
+  "author": {
+    "name": "mkslge"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/profess/ask-piazza"
+  },
+  "license": "MIT",
+  "server": {
+    "type": "uv",
+    "entry_point": "src/ask_piazza/__init__.py",
+    "mcp_config": {
+      "command": "uv",
+      "args": [
+        "run",
+        "--directory",
+        "${__dirname}",
+        "--frozen",
+        "--no-dev",
+        "ask-piazza"
+      ]
+    }
+  },
+  "compatibility": {
+    "platforms": ["darwin", "win32", "linux"],
+    "runtimes": {
+      "python": ">=3.10"
+    }
+  }
+}

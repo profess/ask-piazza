@@ -37,6 +37,8 @@ jobs:
             python-version: "3.14"
           - os: macos-latest
             python-version: "3.14"
+          - os: windows-latest
+            python-version: "3.14"
     env:
       PYTHONDONTWRITEBYTECODE: "1"
     steps:
@@ -92,6 +94,9 @@ jobs:
       - name: Compile Python sources
         run: uv run --frozen python -m compileall -q src/ask_piazza tests scripts
 
+      - name: Validate Claude Desktop manifest
+        run: npx --yes @anthropic-ai/mcpb@2.1.2 validate manifest.json
+
   package:
     name: Build and smoke-test package
     needs:
@@ -140,6 +145,12 @@ jobs:
               "$GITHUB_WORKSPACE/scripts/smoke_stdio.py" \
               "$smoke_root/venv/bin/ask-piazza"
           )
+
+      - name: Pack and check Claude Desktop bundle
+        timeout-minutes: 5
+        run: |
+          scripts/pack_bundle.sh ask-piazza.mcpb
+          python3 scripts/check_bundle.py ask-piazza.mcpb
 
       - name: Upload distributions
         if: >-

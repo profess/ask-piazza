@@ -1,0 +1,21 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.profess/ask-piazza",
+  "title": "Ask Piazza",
+  "description": "Ask your AI assistant about your Piazza courses. Read-only and unofficial.",
+  "repository": {
+    "url": "https://github.com/profess/ask-piazza",
+    "source": "github"
+  },
+  "version": "0.2.0",
+  "packages": [
+    {
+      "registryType": "pypi",
+      "identifier": "ask-piazza",
+      "version": "0.2.0",
+      "transport": {
+        "type": "stdio"
+      }
+    }
+  ]
+}

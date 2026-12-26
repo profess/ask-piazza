@@ -1,3 +1,5 @@
+from importlib.metadata import version
+
 from fastmcp import FastMCP
 
 from ask_piazza.mcp_prompts import (
@@ -10,7 +12,7 @@ from ask_piazza.services.piazza import get_piazza_service
 
 mcp = FastMCP(
     "ask-piazza",
-    version="0.1.0",
+    version=version("ask-piazza"),
     instructions=SERVER_INSTRUCTIONS,
     strict_input_validation=True,
     mask_error_details=True,

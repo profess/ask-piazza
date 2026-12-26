@@ -8,6 +8,7 @@ The baseline and mutation run in a temporary copy containing only ``src/``,
 from __future__ import annotations
 
 import argparse
+import os
 from pathlib import Path
 import shutil
 import subprocess
@@ -49,10 +50,14 @@ def _copy_test_project(project_root: Path, destination: Path) -> None:
 
 
 def _test_environment(source_root: Path) -> dict[str, str]:
-    return {
+    environment = {
         "PYTHONDONTWRITEBYTECODE": "1",
         "PYTHONPATH": str(source_root),
     }
+    # Windows cannot open sockets without this variable.
+    if "SYSTEMROOT" in os.environ:
+        environment["SYSTEMROOT"] = os.environ["SYSTEMROOT"]
+    return environment
 
 
 def _run_tests(project_copy: Path, targets: list[str]) -> int:

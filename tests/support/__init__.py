@@ -23,6 +23,10 @@ COURSE_BAD_OUTPUT_FIELD = "bad-output-field"
 
 _PROJECT_ROOT = Path(__file__).resolve().parents[2]
 _RESPONSE_TIMEOUT_SECONDS = 30
+# Windows cannot open sockets, which asyncio needs, without this variable.
+_PLATFORM_ENVIRONMENT = {
+    name: os.environ[name] for name in ("SYSTEMROOT",) if name in os.environ
+}
 
 
 def find_named_item(items: Iterable[_T], name: str) -> _T:
@@ -61,6 +65,7 @@ def run_python_in_clean_process(
     """Run local source in a subprocess without inheriting credentials."""
     source_root = Path(__file__).resolve().parents[2] / "src"
     clean_environment = {
+        **_PLATFORM_ENVIRONMENT,
         "PYTHONDONTWRITEBYTECODE": "1",
         "PYTHONPATH": str(source_root),
         "PIAZZA_SESSION_FILE": str(cwd / "session.json"),
@@ -96,6 +101,7 @@ class StdioServerSession:
             [sys.executable, "-m", "tests.support.stdio_server", mode],
             cwd=cwd,
             env={
+                **_PLATFORM_ENVIRONMENT,
                 CALL_LOG_VARIABLE: str(self.call_log),
                 "PYTHONDONTWRITEBYTECODE": "1",
                 "PYTHONIOENCODING": "utf-8",

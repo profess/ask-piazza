@@ -1,9 +1,20 @@
 [project]
 name = "ask-piazza"
-version = "0.1.0"
+version = "0.2.0"
 description = "Read-only, unofficial MCP server for Piazza course discussions"
 readme = "README.md"
 license = "MIT"
+license-files = ["LICENSE"]
+keywords = ["ai", "education", "mcp", "mcp-server", "piazza"]
+classifiers = [
+ "Intended Audience :: Education",
+ "Programming Language :: Python :: 3",
+ "Programming Language :: Python :: 3.10",
+ "Programming Language :: Python :: 3.11",
+ "Programming Language :: Python :: 3.12",
+ "Programming Language :: Python :: 3.13",
+ "Programming Language :: Python :: 3.14",
+]
 requires-python = ">=3.10"
 dependencies = [
  "beautifulsoup4>=4.13,<5",
@@ -16,7 +27,11 @@ dependencies = [
 ]
 [[project.authors]]
 name = "mkslge"
-email = "marklseeliger@gmail.com"
+
+[project.urls]
+Homepage = "https://github.com/profess/ask-piazza"
+Issues = "https://github.com/profess/ask-piazza/issues"
+Changelog = "https://github.com/profess/ask-piazza/blob/main/CHANGELOG.md"
 
 [dependency-groups]
 dev = [

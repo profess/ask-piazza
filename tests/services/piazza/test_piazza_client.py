@@ -5,8 +5,8 @@ from types import MappingProxyType, SimpleNamespace
 from piazza_api.exceptions import NotAuthenticatedError
 import pytest
 
-from piazza_mcp.config import PiazzaConfig
-from piazza_mcp.services.piazza.client import (
+from ask_piazza.config import PiazzaConfig
+from ask_piazza.services.piazza.client import (
     PiazzaClient,
     PiazzaAuthenticationError,
     PiazzaResponseError,

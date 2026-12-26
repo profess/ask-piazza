@@ -1,4 +1,4 @@
-from piazza_mcp.mcp_schemas.piazza import (
+from ask_piazza.mcp_schemas.piazza import (
     GET_PIAZZA_POST_HISTORY_OUTPUT_SCHEMA,
     GET_PIAZZA_POST_OUTPUT_SCHEMA,
     LIST_PIAZZA_COURSES_OUTPUT_SCHEMA,

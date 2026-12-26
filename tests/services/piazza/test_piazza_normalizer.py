@@ -2,7 +2,7 @@ from dataclasses import asdict
 
 import pytest
 
-from piazza_mcp.models.piazza import (
+from ask_piazza.models.piazza import (
     MAX_PIAZZA_BODY_LENGTH,
     MAX_PIAZZA_HISTORY_SCAN,
     MAX_PIAZZA_MESSAGE_LENGTH,
@@ -10,7 +10,7 @@ from piazza_mcp.models.piazza import (
     MAX_PIAZZA_REVISION_TOTAL_LENGTH,
     MAX_PIAZZA_SUBJECT_LENGTH,
 )
-from piazza_mcp.services.piazza.normalizer import (
+from ask_piazza.services.piazza.normalizer import (
     PiazzaNormalizationError,
     PiazzaNormalizer,
 )

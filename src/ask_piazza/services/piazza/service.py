@@ -5,8 +5,8 @@ from datetime import datetime, timezone
 import time
 from typing import Any
 
-from piazza_mcp.config import PiazzaConfig
-from piazza_mcp.models.piazza import (
+from ask_piazza.config import PiazzaConfig
+from ask_piazza.models.piazza import (
     MAX_PIAZZA_REVISIONS,
     PiazzaMessage,
     PiazzaPostHistory,

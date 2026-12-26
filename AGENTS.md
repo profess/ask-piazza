@@ -1,7 +1,7 @@
 # Project Agent Instructions
 
 This project is a Python MCP server. The package source lives under
-`src/piazza_mcp/`.
+`src/ask_piazza/`.
 
 ## Runtime Compatibility
 
@@ -18,21 +18,21 @@ This project is a Python MCP server. The package source lives under
 
 ## Architecture
 
-- `src/piazza_mcp/server.py` creates and runs the FastMCP server. Keep its
+- `src/ask_piazza/server.py` creates and runs the FastMCP server. Keep its
   safety settings (`strict_input_validation`, `mask_error_details`, and
   `show_banner=False`) explicit.
-- `src/piazza_mcp/mcp_tools/` owns tool descriptions, input schemas, MCP
+- `src/ask_piazza/mcp_tools/` owns tool descriptions, input schemas, MCP
   annotations, and thin handlers. Every handler must call the service through
   `boundary.run_tool`, which validates output and keeps exception text out of
   client results and logs.
-- `src/piazza_mcp/__init__.py` stops FastMCP from loading a `.env` file. Keep
+- `src/ask_piazza/__init__.py` stops FastMCP from loading a `.env` file. Keep
   that before anything can import FastMCP. `FASTMCP_*` values in the real
   process environment still apply, and `FASTMCP_LOG_LEVEL=DEBUG` logs tool
   arguments, so never set it where logs are kept.
-- `src/piazza_mcp/mcp_schemas/` owns structured-output schemas.
-- `src/piazza_mcp/services/` contains domain and service logic.
-- `src/piazza_mcp/models/` contains simple data structures.
-- `src/piazza_mcp/config/` owns environment and configuration loading.
+- `src/ask_piazza/mcp_schemas/` owns structured-output schemas.
+- `src/ask_piazza/services/` contains domain and service logic.
+- `src/ask_piazza/models/` contains simple data structures.
+- `src/ask_piazza/config/` owns environment and configuration loading.
 
 Prefer putting reusable behavior in services instead of in MCP handlers. Keep
 configuration loading out of services except through injected values or config
@@ -42,7 +42,7 @@ perform lazy configured composition in the domain factory modules.
 ## Secrets and External Data
 
 - Never read, print, search, or include the contents of `.env` in command
-  output. Discover configuration names from `src/piazza_mcp/config/`, tests, or
+  output. Discover configuration names from `src/ask_piazza/config/`, tests, or
   the redacted `.env.example`.
 - Never expose Piazza passwords, cookies, course IDs, post contents, or personal
   names in logs, fixtures, documentation, or prompts.
@@ -116,13 +116,13 @@ Choose checks proportional to the change. CI's primary checks are:
 uv lock --check
 uv run --frozen pytest -q
 uv run --frozen python scripts/check_test_quality.py tests
-uv run --frozen python -m compileall -q src/piazza_mcp tests scripts
+uv run --frozen python -m compileall -q src/ask_piazza tests scripts
 uv build
 ```
 
 - For dependency or packaging changes, also install the wheel into a clean
-  Python 3.14 environment and verify `import piazza_mcp.server` plus the
-  `piazza-mcp` console entry point.
+  Python 3.14 environment and verify `import ask_piazza.server` plus the
+  `ask-piazza` console entry point.
 - For MCP tool changes, test the catalog, registered dispatch path, input
   schema, and structured-output schema through
   `tests/server/test_stdio_contract.py`. `tests/fixtures/mcp_tool_catalog.json`

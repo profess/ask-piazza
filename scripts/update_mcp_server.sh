@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-SERVER_NAME="${SERVER_NAME:-piazza-mcp}"
+SERVER_NAME="${SERVER_NAME:-ask-piazza}"
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
@@ -21,6 +21,6 @@ if codex mcp get "$SERVER_NAME" >/dev/null 2>&1; then
 fi
 
 codex mcp add "$SERVER_NAME" \
-  -- uv --directory "$PROJECT_DIR" run --frozen piazza-mcp
+  -- uv --directory "$PROJECT_DIR" run --frozen ask-piazza
 
 codex mcp get "$SERVER_NAME"

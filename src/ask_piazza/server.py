@@ -1,11 +1,11 @@
 from fastmcp import FastMCP
 
-from piazza_mcp.mcp_tools import register_piazza_tools
-from piazza_mcp.services.piazza import get_piazza_service
+from ask_piazza.mcp_tools import register_piazza_tools
+from ask_piazza.services.piazza import get_piazza_service
 
 
 mcp = FastMCP(
-    "piazza-mcp",
+    "ask-piazza",
     version="0.1.0",
     strict_input_validation=True,
     mask_error_details=True,

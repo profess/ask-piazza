@@ -51,7 +51,7 @@ def own_session(tmp_path):
 def test_initialize_reports_server_identity_and_tools_capability(session):
     result = session.initialize_result
 
-    assert result["serverInfo"]["name"] == "piazza-mcp"
+    assert result["serverInfo"]["name"] == "ask-piazza"
     assert result["serverInfo"]["version"] == "0.1.0"
     assert "tools" in result["capabilities"]
 

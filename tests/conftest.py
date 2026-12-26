@@ -2,7 +2,7 @@ from pathlib import Path
 
 import pytest
 
-import piazza_mcp.config.env as config_env
+import ask_piazza.config.env as config_env
 
 
 @pytest.fixture(autouse=True)

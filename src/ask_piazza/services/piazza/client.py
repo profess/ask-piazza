@@ -8,7 +8,7 @@ from piazza_api.exceptions import AuthenticationError, NotAuthenticatedError
 from piazza_api.rpc import PiazzaRPC
 import requests
 
-from piazza_mcp.config import PiazzaConfig
+from ask_piazza.config import PiazzaConfig
 
 
 class PiazzaClientError(RuntimeError):

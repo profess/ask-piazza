@@ -1,4 +1,4 @@
-from piazza_mcp.config import get_piazza_config
+from ask_piazza.config import get_piazza_config
 
 from .client import PiazzaClient
 from .normalizer import PiazzaNormalizer

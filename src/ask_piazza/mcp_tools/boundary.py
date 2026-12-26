@@ -5,8 +5,8 @@ from typing import Any
 from fastmcp.exceptions import ToolError
 import jsonschema
 
-from piazza_mcp.config import PiazzaConfigError
-from piazza_mcp.services.piazza import (
+from ask_piazza.config import PiazzaConfigError
+from ask_piazza.services.piazza import (
     PiazzaClientError,
     PiazzaValidationError,
 )

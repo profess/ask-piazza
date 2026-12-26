@@ -1,7 +1,7 @@
 [project]
-name = "piazza-mcp"
+name = "ask-piazza"
 version = "0.1.0"
-description = "Read-only MCP server for configured Piazza discussions"
+description = "Read-only, unofficial MCP server for Piazza course discussions"
 readme = "README.md"
 license = "MIT"
 requires-python = ">=3.10"
@@ -32,4 +32,4 @@ requires = [ "uv_build>=0.11.28,<0.12.0",]
 build-backend = "uv_build"
 
 [project.scripts]
-piazza-mcp = "piazza_mcp:main"
+ask-piazza = "ask_piazza:main"

@@ -3,8 +3,8 @@ import asyncio
 from fastmcp import Client, FastMCP
 import pytest
 
-from piazza_mcp.mcp_tools import register_piazza_tools
-from piazza_mcp.services.piazza import PiazzaClientError
+from ask_piazza.mcp_tools import register_piazza_tools
+from ask_piazza.services.piazza import PiazzaClientError
 from tests.support import LEAK_SENTINEL, assert_sensitive_value_absent
 
 

@@ -5,7 +5,7 @@ from fastmcp import FastMCP
 from mcp.types import ToolAnnotations
 from pydantic import Field
 
-from piazza_mcp.mcp_schemas import (
+from ask_piazza.mcp_schemas import (
     GET_PIAZZA_POST_HISTORY_OUTPUT_SCHEMA,
     GET_PIAZZA_POST_OUTPUT_SCHEMA,
     LIST_PIAZZA_COURSES_OUTPUT_SCHEMA,
@@ -13,8 +13,8 @@ from piazza_mcp.mcp_schemas import (
     LIST_PIAZZA_POSTS_OUTPUT_SCHEMA,
     SEARCH_PIAZZA_POSTS_OUTPUT_SCHEMA,
 )
-from piazza_mcp.mcp_tools.boundary import run_tool
-from piazza_mcp.services.piazza import PiazzaService
+from ask_piazza.mcp_tools.boundary import run_tool
+from ask_piazza.services.piazza import PiazzaService
 
 
 _READ_ONLY_ANNOTATIONS = ToolAnnotations(

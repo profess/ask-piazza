@@ -71,7 +71,7 @@ def main(command):
         process.wait(timeout=10)
 
     names = {tool["name"] for tool in tools}
-    if initialized["serverInfo"]["name"] != "piazza-mcp":
+    if initialized["serverInfo"]["name"] != "ask-piazza":
         raise SystemExit(f"Unexpected server: {initialized['serverInfo']}")
     if names != EXPECTED_TOOLS:
         raise SystemExit(f"Unexpected tools: {sorted(names)}")

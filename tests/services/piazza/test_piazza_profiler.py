@@ -1,4 +1,4 @@
-from piazza_mcp.services.piazza import PiazzaShapeProfiler
+from ask_piazza.services.piazza import PiazzaShapeProfiler
 from tests.support import assert_sensitive_value_absent
 
 

@@ -1,4 +1,4 @@
-from piazza_mcp.config.piazza import (
+from ask_piazza.config.piazza import (
     PiazzaConfig,
     PiazzaConfigError,
     get_piazza_config,

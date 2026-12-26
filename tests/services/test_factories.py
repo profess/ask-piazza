@@ -1,7 +1,7 @@
 import pytest
 
-import piazza_mcp.config.piazza as piazza_config_module
-from piazza_mcp.services.piazza import factory as piazza_factory
+import ask_piazza.config.piazza as piazza_config_module
+from ask_piazza.services.piazza import factory as piazza_factory
 from tests.support import run_python_in_clean_process
 
 
@@ -16,7 +16,7 @@ def clear_piazza_config(monkeypatch):
 
 def test_package_and_server_import_without_loading_config(tmp_path):
     code = """
-import piazza_mcp.config.env as config_env
+import ask_piazza.config.env as config_env
 
 class ForbiddenEnvPath:
     def exists(self):
@@ -24,8 +24,8 @@ class ForbiddenEnvPath:
 
 config_env.PROJECT_ENV_PATH = ForbiddenEnvPath()
 
-import piazza_mcp.services.piazza
-import piazza_mcp.server
+import ask_piazza.services.piazza
+import ask_piazza.server
 """
     result = run_python_in_clean_process(
         code,

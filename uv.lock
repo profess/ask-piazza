@@ -74,6 +74,39 @@ wheels = [
 ]
 
 [[package]]
+name = "ask-piazza"
+version = "0.1.0"
+source = { editable = "." }
+dependencies = [
+    { name = "beautifulsoup4" },
+    { name = "fastmcp" },
+    { name = "jsonschema" },
+    { name = "mcp" },
+    { name = "piazza-api" },
+    { name = "pydantic" },
+    { name = "requests" },
+]
+
+[package.dev-dependencies]
+dev = [
+    { name = "pytest" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "beautifulsoup4", specifier = ">=4.13,<5" },
+    { name = "fastmcp", specifier = ">=4.1.6,<4.2" },
+    { name = "jsonschema", specifier = ">=4.20,<5" },
+    { name = "mcp", specifier = ">=2.3.0,<3" },
+    { name = "piazza-api", specifier = ">=0.16.0,<0.17.0" },
+    { name = "pydantic", specifier = ">=2.12,<3" },
+    { name = "requests", specifier = ">=2.32,<3" },
+]
+
+[package.metadata.requires-dev]
+dev = [{ name = "pytest", specifier = ">=8.0.0" }]
+
+[[package]]
 name = "attrs"
 version = "26.1.0"
 source = { registry = "https://pypi.org/simple" }
@@ -1118,39 +1151,6 @@ sdist = { url = "https://files.pythonhosted.org/packages/eb/bf/896cc785541385298
 wheels = [
     { url = "https://files.pythonhosted.org/packages/d5/36/45c901cb5261e5eb0e5bc85f25cd5cc1dc508244c1fc857746e3bedcc58d/piazza_api-0.16.0-py3-none-any.whl", hash = "sha256:3c1deab797adc3706c3943f2708912a88813172690e3217de41773cf0af12b88", size = 14876, upload-time = "2026-08-10T04:46:47.983Z" },
 ]
-
-[[package]]
-name = "piazza-mcp"
-version = "0.1.0"
-source = { editable = "." }
-dependencies = [
-    { name = "beautifulsoup4" },
-    { name = "fastmcp" },
-    { name = "jsonschema" },
-    { name = "mcp" },
-    { name = "piazza-api" },
-    { name = "pydantic" },
-    { name = "requests" },
-]
-
-[package.dev-dependencies]
-dev = [
-    { name = "pytest" },
-]
-
-[package.metadata]
-requires-dist = [
-    { name = "beautifulsoup4", specifier = ">=4.13,<5" },
-    { name = "fastmcp", specifier = ">=4.1.6,<4.2" },
-    { name = "jsonschema", specifier = ">=4.20,<5" },
-    { name = "mcp", specifier = ">=2.3.0,<3" },
-    { name = "piazza-api", specifier = ">=0.16.0,<0.17.0" },
-    { name = "pydantic", specifier = ">=2.12,<3" },
-    { name = "requests", specifier = ">=2.32,<3" },
-]
-
-[package.metadata.requires-dev]
-dev = [{ name = "pytest", specifier = ">=8.0.0" }]
 
 [[package]]
 name = "platformdirs"

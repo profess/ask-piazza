@@ -3,7 +3,7 @@ from copy import deepcopy
 from jsonschema import Draft202012Validator, FormatChecker, ValidationError
 import pytest
 
-from piazza_mcp.mcp_schemas import GET_PIAZZA_POST_HISTORY_OUTPUT_SCHEMA
+from ask_piazza.mcp_schemas import GET_PIAZZA_POST_HISTORY_OUTPUT_SCHEMA
 
 
 def metadata():

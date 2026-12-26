@@ -3,9 +3,9 @@ from types import MappingProxyType
 
 import pytest
 
-from piazza_mcp.config import PiazzaConfig
-from piazza_mcp.services.piazza import PiazzaClientError, PiazzaNormalizer
-from piazza_mcp.services.piazza.service import (
+from ask_piazza.config import PiazzaConfig
+from ask_piazza.services.piazza import PiazzaClientError, PiazzaNormalizer
+from ask_piazza.services.piazza.service import (
     MAX_PIAZZA_FILTER_FEED_SCAN,
     PiazzaService,
 )

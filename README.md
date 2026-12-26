@@ -1,7 +1,9 @@
-# Piazza MCP Server
+# Ask Piazza
 
-`piazza-mcp` is an MCP server for working with configured
-Piazza discussions from an MCP client. It can list courses, browse or search posts, retrieve complete threads, and show sanitized post revisions.
+**Ask your AI assistant about your Piazza courses. Read-only and unofficial.**
+
+`ask-piazza` is an MCP server for Piazza that works with configured course
+discussions from an MCP client. It can list courses, browse or search posts, retrieve complete threads, and show sanitized post revisions.
 
 Access is restricted to courses you explicitly allow. The server uses the
 community-built `piazza-api` package and Piazza's unpublished internal
@@ -68,15 +70,15 @@ Register the checkout with Codex, replacing the path with the absolute path to
 this repository:
 
 ```bash
-codex mcp add piazza-mcp \
-  -- uv --directory /absolute/path/to/piazza_mcp run --frozen piazza-mcp
+codex mcp add ask-piazza \
+  -- uv --directory /absolute/path/to/ask-piazza run --frozen ask-piazza
 ```
 
 Other MCP clients can use the same server command in their standard-input/output
 server configuration:
 
 ```bash
-uv --directory /absolute/path/to/piazza_mcp run --frozen piazza-mcp
+uv --directory /absolute/path/to/ask-piazza run --frozen ask-piazza
 ```
 
 ### 4. Verify the connection
@@ -84,7 +86,7 @@ uv --directory /absolute/path/to/piazza_mcp run --frozen piazza-mcp
 Confirm the Codex registration:
 
 ```bash
-codex mcp get piazza-mcp
+codex mcp get ask-piazza
 ```
 
 Restart the MCP client so it discovers the server and its tools. Then ask:
@@ -201,7 +203,7 @@ Important behavior:
 This is expected when you run the server directly:
 
 ```bash
-uv run --frozen piazza-mcp
+uv run --frozen ask-piazza
 ```
 
 It communicates over standard input and output and waits silently for an MCP
@@ -227,7 +229,7 @@ SSO may be incompatible with the login flow provided by `piazza-api`.
 
 ### The MCP client does not show the Piazza tools
 
-Verify the registration with `codex mcp get piazza-mcp`, refresh it with
+Verify the registration with `codex mcp get ask-piazza`, refresh it with
 `./scripts/update_mcp_server.sh` if the checkout changed, and restart the MCP
 client.
 
@@ -239,7 +241,7 @@ Run the offline verification suite:
 uv lock --check
 uv run --frozen pytest -q
 uv run --frozen python scripts/check_test_quality.py tests
-uv run --frozen python -m compileall -q src/piazza_mcp tests scripts
+uv run --frozen python -m compileall -q src/ask_piazza tests scripts
 uv build
 ```
 
@@ -247,7 +249,7 @@ Debug the server with MCP Inspector:
 
 ```bash
 npx @modelcontextprotocol/inspector \
-  uv --directory /absolute/path/to/piazza_mcp run --frozen piazza-mcp
+  uv --directory /absolute/path/to/ask-piazza run --frozen ask-piazza
 ```
 
 The privacy-safe shape inspector loads at most five summaries and one full

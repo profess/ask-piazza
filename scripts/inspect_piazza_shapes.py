@@ -4,8 +4,8 @@ import asyncio
 import json
 import sys
 
-from piazza_mcp.config import get_piazza_config
-from piazza_mcp.services.piazza import (
+from ask_piazza.config import get_piazza_config
+from ask_piazza.services.piazza import (
     PiazzaClient,
     PiazzaClientError,
     PiazzaShapeProfiler,

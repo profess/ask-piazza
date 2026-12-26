@@ -13,11 +13,11 @@ import sys
 from types import MappingProxyType
 from typing import Any
 
-import piazza_mcp
-from piazza_mcp.config import PiazzaConfig
-import piazza_mcp.config.env as config_env
-import piazza_mcp.server as server_module
-from piazza_mcp.services.piazza import (
+import ask_piazza
+from ask_piazza.config import PiazzaConfig
+import ask_piazza.config.env as config_env
+import ask_piazza.server as server_module
+from ask_piazza.services.piazza import (
     PiazzaClientError,
     PiazzaNormalizer,
     PiazzaService,
@@ -141,7 +141,7 @@ def main() -> None:
     if sys.argv[1] == "scripted":
         service = _scripted_service(Path(os.environ[CALL_LOG_VARIABLE]))
         server_module.get_piazza_service = lambda: service
-    piazza_mcp.main()
+    ask_piazza.main()
 
 
 if __name__ == "__main__":

@@ -5,7 +5,7 @@ import sys
 import fastmcp  # noqa: F401 - loads the settings module inspected below
 import pytest
 
-import piazza_mcp.config.env as config_env
+import ask_piazza.config.env as config_env
 from tests.support import assert_sensitive_value_absent
 
 

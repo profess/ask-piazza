@@ -1,4 +1,4 @@
-from piazza_mcp.models.piazza import (
+from ask_piazza.models.piazza import (
     MAX_PIAZZA_BODY_LENGTH,
     MAX_PIAZZA_FOLLOWUPS,
     MAX_PIAZZA_MESSAGE_LENGTH,

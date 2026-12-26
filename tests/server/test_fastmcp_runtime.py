@@ -20,7 +20,7 @@ def test_handler_that_skips_the_boundary_still_has_client_errors_masked(tmp_path
     code = f"""
 import asyncio
 from fastmcp import Client
-import piazza_mcp.server as server
+import ask_piazza.server as server
 
 @server.mcp.tool(name="skips-boundary")
 async def skips_boundary() -> dict:

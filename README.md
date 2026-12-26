@@ -4,6 +4,8 @@
 
 **Ask your AI assistant about your Piazza courses. Read-only and unofficial.**
 
+![Demo with made-up posts: asked "What did I miss on Piazza?", the assistant lists a moved project deadline, exam details, a homework correction, and two things to do.](https://raw.githubusercontent.com/profess/ask-piazza/main/docs/images/demo.gif)
+
 `ask-piazza` is an MCP server that lets an AI assistant read your Piazza
 courses. It can list courses, browse or search posts, retrieve complete threads,
 and show sanitized post revisions.

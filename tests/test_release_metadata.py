@@ -11,6 +11,7 @@ from scripts.release_notes import release_notes
 
 ROOT = Path(__file__).resolve().parents[1]
 REPOSITORY_URL = "https://github.com/profess/ask-piazza/blob/main/"
+IMAGE_URL = "https://raw.githubusercontent.com/profess/ask-piazza/main/"
 DOCUMENTS = sorted(
     path.relative_to(ROOT).as_posix()
     for path in [*ROOT.glob("*.md"), *ROOT.glob("docs/**/*.md")]
@@ -66,6 +67,7 @@ def test_links_to_repository_files_work(document):
     text = re.sub(r"`[^`\n]+`", "", text)
 
     for target in re.findall(r"\]\(([^)\s]+)\)", text):
+        target = target.replace(IMAGE_URL, REPOSITORY_URL)
         if target.startswith(REPOSITORY_URL):
             path, _, anchor = target[len(REPOSITORY_URL):].partition("#")
             linked = ROOT / path

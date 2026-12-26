@@ -2,7 +2,7 @@
 
 <!-- mcp-name: io.github.profess/ask-piazza -->
 
-**Ask your AI assistant about your Piazza courses. Read-only and unofficial.**
+**Ask your AI assistant about your Piazza courses. **
 
 ![Demo with made-up posts: asked "What did I miss on Piazza?", the assistant lists a moved project deadline, exam details, a homework correction, and two things to do.](https://raw.githubusercontent.com/profess/ask-piazza/main/docs/images/demo.gif)
 

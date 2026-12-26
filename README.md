@@ -171,8 +171,18 @@ Important behavior:
 
 - Start `list-piazza-posts` at offset 0. Request another page only when the
   previous response reports `truncated: true`.
-- Filter choices are `updated`, `following`, and `folder`. Multiple filters
-  use AND semantics.
+- Filter choices are `updated` (Piazza's "updated" filter), `unread` (posts you
+  have not read), `unanswered` (questions without an answer), `following`, and
+  `folder`. Multiple filters use AND semantics.
+- `resolved` means a question has an answer. Open follow-ups are counted
+  separately in `unresolved_followup_count`.
+- Summaries also report `has_instructor_answer`, `has_student_answer`,
+  `instructor_endorsed`, `is_unread`, and `is_pinned`. Threads report
+  `instructor_endorsed` and `is_pinned`. Each answer and reply reports
+  `instructor_endorsed`, and each follow-up reports `resolved`.
+- `null` in any of these fields means Piazza did not say. It does not mean no.
+- In a summary, `instructor_endorsed` covers the question or one of its answers.
+  In a thread, it covers only the item it appears on, so the two can differ.
 - Piazza permits only one filter per upstream request. Combined filters use up
   to three sequential requests and intersect post numbers locally, so the
   result is not an atomic snapshot.
@@ -187,6 +197,7 @@ Important behavior:
 - Every tool is read-only and restricted to the configured course allowlist.
 - The server does not post, answer, edit, download attachments, expose rosters,
   or perform instructor operations.
+- Opening a post may mark it as read in Piazza and count as a view.
 - Bodies are Markdown-style text. Images appear as `[image]` links and are not
   loaded or downloaded.
 - Returned post text is bounded and labeled as untrusted

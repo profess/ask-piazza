@@ -47,9 +47,20 @@ class FakeNetwork:
         return {"posts": [{"id": 3}]}
 
 
+class FakeRPC:
+    def __init__(self, response):
+        self.response = response
+        self.calls = []
+
+    def request(self, method, data=None, nid=None):
+        self.calls.append((method, data, nid))
+        return self.response
+
+
 class FakePiazza:
-    def __init__(self):
+    def __init__(self, rpc=None):
         self.fake_network = FakeNetwork()
+        self._rpc_api = rpc
 
     def get_user_classes(self):
         return [{"nid": "abc123"}]
@@ -202,3 +213,35 @@ def test_client_discards_session_after_invalid_json():
         asyncio.run(client.list_courses())
 
     assert client._piazza is None
+
+
+@pytest.mark.parametrize("filter_name", ["unread", "unanswered"])
+def test_client_requests_filters_the_library_lacks(filter_name):
+    rpc = FakeRPC({"error": None, "result": {"feed": [{"nr": 3}]}})
+    client = PiazzaClient(config())
+    client._piazza = FakePiazza(rpc)
+
+    result = asyncio.run(
+        client.list_filtered_posts("abc123", filter_name, None)
+    )
+
+    assert result == [{"nr": 3}]
+    assert rpc.calls == [
+        (
+            "network.filter_feed",
+            {"sort": "updated", filter_name: 1},
+            "abc123",
+        )
+    ]
+
+
+@pytest.mark.parametrize("wrap", [lambda text: {"error": text}, lambda text: text])
+def test_client_hides_upstream_text_when_a_filter_is_rejected(wrap):
+    sentinel = "UPSTREAM_FILTER_ERROR_SENTINEL_51C2"
+    client = PiazzaClient(config())
+    client._piazza = FakePiazza(FakeRPC(wrap(sentinel)))
+
+    with pytest.raises(PiazzaResponseError, match="rejected") as error:
+        asyncio.run(client.list_filtered_posts("abc123", "unread", None))
+
+    assert_sensitive_value_absent(error.value, sentinel)

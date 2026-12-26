@@ -2,6 +2,19 @@ from collections import Counter
 from typing import Any
 
 
+_STATE_FLAGS = (
+    "no_answer",
+    "no_answer_followup",
+    "has_i",
+    "has_s",
+    "is_new",
+    "pin",
+    "tag_endorse_prof",
+    "tag_good_prof",
+)
+_FLAG_CLASSES = ("missing", "null", "false", "true", "zero", "one", "other")
+
+
 class PiazzaShapeProfiler:
     """Report aggregate Piazza response shapes without exposing values."""
 
@@ -45,7 +58,33 @@ class PiazzaShapeProfiler:
             "history_length_counts": dict(sorted(history_lengths.items())),
             "child_depth_counts": dict(sorted(child_depths.items())),
             "html_field_count": html_field_count,
+            "flag_value_counts": {
+                flag: self._flag_value_counts(summaries, flag)
+                for flag in _STATE_FLAGS
+            },
         }
+
+    @staticmethod
+    def _flag_value_counts(
+        summaries: list[dict[str, Any]],
+        flag: str,
+    ) -> dict[str, int]:
+        """Count value classes for one flag; values themselves stay private."""
+        counts = dict.fromkeys(_FLAG_CLASSES, 0)
+        for summary in summaries:
+            value = summary.get(flag)
+            if flag not in summary:
+                value_class = "missing"
+            elif value is None:
+                value_class = "null"
+            elif isinstance(value, bool):
+                value_class = "true" if value else "false"
+            elif isinstance(value, int) and value in (0, 1):
+                value_class = "one" if value else "zero"
+            else:
+                value_class = "other"
+            counts[value_class] += 1
+        return counts
 
     def _record_child_depths(
         self,

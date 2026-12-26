@@ -13,6 +13,7 @@ from ask_piazza.models.piazza import (
     MAX_PIAZZA_REVISION_BODY_LENGTH,
     MAX_PIAZZA_REVISION_TOTAL_LENGTH,
     MAX_PIAZZA_SNIPPET_LENGTH,
+    MAX_PIAZZA_STATE_COUNT,
     MAX_PIAZZA_SUBJECT_LENGTH,
     PiazzaCourse,
     PiazzaPostHistory,
@@ -25,6 +26,9 @@ from ask_piazza.models.piazza import (
 )
 
 from .text import render_block, render_inline, truncate_block
+
+
+_INSTRUCTOR_ROLES = {"instructor", "professor", "ta"}
 
 
 class PiazzaNormalizationError(ValueError):
@@ -65,6 +69,7 @@ class PiazzaNormalizer:
             subject = f"Piazza post {post_number}"
         snippet, snippet_truncated = self._first_bounded(
             (
+                raw.get("content_snipet"),  # Piazza's own spelling.
                 raw.get("content_snip"),
                 raw.get("snippet"),
                 raw.get("content"),
@@ -80,10 +85,21 @@ class PiazzaNormalizer:
             snippet=snippet,
             folders=self._folders(raw),
             created_at=self._timestamp(raw.get("created")),
-            updated_at=self._timestamp(raw.get("updated")),
+            updated_at=self._first_timestamp(
+                raw.get("updated"),
+                raw.get("modified"),
+            ),
             resolved=self._resolved(raw),
             source_url=self._source_url(course_id, post_number),
             truncated=subject_truncated or snippet_truncated,
+            has_instructor_answer=self._flag(raw.get("has_i")),
+            has_student_answer=self._flag(raw.get("has_s")),
+            unresolved_followup_count=self._count(
+                raw.get("no_answer_followup")
+            ),
+            instructor_endorsed=self._summary_endorsed(raw),
+            is_unread=self._flag(raw.get("is_new")),
+            is_pinned=self._pinned(raw),
         )
 
     def normalize_thread(
@@ -156,7 +172,11 @@ class PiazzaNormalizer:
             body=body,
             folders=self._folders(raw),
             created_at=self._timestamp(raw.get("created")),
-            updated_at=self._timestamp(raw.get("updated")),
+            updated_at=self._first_timestamp(
+                raw.get("updated"),
+                raw.get("modified"),
+                self._newest_revision_created(raw),
+            ),
             resolved=self._resolved(raw),
             instructor_answer=instructor_answer,
             student_answer=student_answer,
@@ -164,6 +184,11 @@ class PiazzaNormalizer:
             source_url=self._source_url(course_id, post_number),
             truncated=truncated,
             skipped_child_count=skipped,
+            unresolved_followup_count=self._count(
+                raw.get("no_answer_followup")
+            ),
+            instructor_endorsed=self._endorsed(raw),
+            is_pinned=self._pinned(raw),
         )
 
     def normalize_history(
@@ -317,6 +342,10 @@ class PiazzaNormalizer:
                 updated_at=self._timestamp(raw.get("updated")),
                 children=tuple(children),
                 truncated=body_truncated or skipped > 0,
+                resolved=(
+                    self._answered(raw) if kind == "followup" else None
+                ),
+                instructor_endorsed=self._endorsed(raw),
             ),
             skipped,
         )
@@ -398,15 +427,91 @@ class PiazzaNormalizer:
         }.get(value, "unknown")
 
     @staticmethod
-    def _resolved(raw: dict[str, Any]) -> bool | None:
+    def _flag(value: Any) -> bool | None:
+        """Read a Piazza flag; anything but a boolean, 0, or 1 is unknown."""
+        if isinstance(value, bool):
+            return value
+        if isinstance(value, int) and value in (0, 1):
+            return value == 1
+        return None
+
+    @staticmethod
+    def _count(value: Any) -> int | None:
+        if type(value) is not int or value < 0:
+            return None
+        return min(value, MAX_PIAZZA_STATE_COUNT)
+
+    @staticmethod
+    def _tags(raw: dict[str, Any]) -> list[Any]:
+        tags = raw.get("tags")
+        return tags if isinstance(tags, list) else []
+
+    def _answered(self, raw: dict[str, Any]) -> bool | None:
+        no_answer = self._flag(raw.get("no_answer"))
+        return None if no_answer is None else not no_answer
+
+    def _resolved(self, raw: dict[str, Any]) -> bool | None:
+        """Return whether a question has an answer.
+
+        ``status`` is deliberately ignored: ``active`` only means the post is
+        live.
+        """
         value = raw.get("resolved")
         if isinstance(value, bool):
             return value
-        status = raw.get("status")
-        if status == "resolved":
-            return True
-        if status == "active":
+        if raw.get("type") != "question":
+            return None
+        if "unanswered" in self._tags(raw):
             return False
+        return self._answered(raw)
+
+    def _pinned(self, raw: dict[str, Any]) -> bool | None:
+        pin = self._flag(raw.get("pin"))
+        bucket = raw.get("bucket_name")
+        if pin or "pin" in self._tags(raw) or bucket == "Pinned":
+            return True
+        if (
+            pin is False
+            or isinstance(raw.get("tags"), list)
+            or isinstance(bucket, str)
+        ):
+            return False
+        return None
+
+    def _summary_endorsed(self, raw: dict[str, Any]) -> bool | None:
+        flags = (
+            self._flag(raw.get("tag_endorse_prof")),
+            self._flag(raw.get("tag_good_prof")),
+        )
+        if True in flags:
+            return True
+        return False if False in flags else None
+
+    @staticmethod
+    def _endorsed(raw: dict[str, Any]) -> bool | None:
+        """Report instructor endorsement without exposing who endorsed."""
+        endorsers = raw.get("tag_good")
+        if not isinstance(endorsers, list):
+            return None
+        return any(
+            isinstance(endorser, dict)
+            and isinstance(endorser.get("role"), str)
+            and endorser["role"] in _INSTRUCTOR_ROLES
+            for endorser in endorsers
+        )
+
+    @staticmethod
+    def _newest_revision_created(raw: dict[str, Any]) -> Any:
+        history = raw.get("history")
+        if isinstance(history, list) and history and isinstance(history[0], dict):
+            return history[0].get("created")
+        return None
+
+    def _first_timestamp(self, *values: Any) -> str | None:
+        for value in values:
+            timestamp = self._timestamp(value)
+            if timestamp is not None:
+                return timestamp
         return None
 
     @staticmethod

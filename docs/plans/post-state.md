@@ -73,23 +73,32 @@ On **summaries**, all nullable:
 | `unresolved_followup_count` | `_count(no_answer_followup)` |
 | `instructor_endorsed` | true if `_flag` of `tag_endorse_prof` or `tag_good_prof` is true; else false if either is false; else null |
 | `is_unread` | `_flag(is_new)` |
-| `is_pinned` | true if `_flag(pin)` is true, `tags` contains `pin`, or `bucket_name` is `Pinned`; else false if any of `pin`, `tags`, `bucket_name` exists; else null |
+| `is_pinned` | true if `_flag(pin)` is true, `tags` contains `pin`, or `bucket_name` is `Pinned`; else false if `_flag(pin)` is false, `tags` is a list, or `bucket_name` is a string; else null |
 
-On **threads**: `unresolved_followup_count`, `is_pinned` and `instructor_endorsed`.
+On **threads**: `unresolved_followup_count` and `is_pinned`, by the same rules, and
+`instructor_endorsed`, by the rule below.
 On **messages** at every nesting level: `resolved` and `instructor_endorsed`.
 
 - For threads and messages, `instructor_endorsed` comes from `tag_good`: null if it
   is not a list; true if any dictionary in it has `role` equal to `instructor`,
-  `professor` or `ta`; otherwise false. Never output anything else from `tag_good`.
+  `professor` or `ta`; otherwise false. Match roles exactly; a role that is not a
+  string does not match. Never output anything else from `tag_good`.
+- A summary's `instructor_endorsed` covers the question or one of its answers. On a
+  thread or message it covers only that item, so the two can differ. Say this in the
+  README.
 - Message `resolved` applies only to kind `followup`: the opposite of
   `_flag(no_answer)`, or null when that is null. All other kinds return null.
 
 Add each field to its dataclass (default `None`), serializer, schema properties and
 schema `required` list. The message schema is recursive, so all levels get both.
 
+Responses stay cached for 60 seconds as today, so `is_unread` can lag briefly after
+a post is opened. Do not add cache invalidation.
+
 ### Other normalization fixes
 
 - Snippets: read `content_snipet` first (Piazza's own spelling), then today's names.
+  A value that is not a string or has no text falls through, as today.
 - `updated_at` on summaries: `updated`, else `modified`.
 - `updated_at` on threads: `updated`, else `modified`, else `history[0].created`
   (Piazza lists the newest revision first).
@@ -115,7 +124,8 @@ An unparseable timestamp counts as missing, so the next source is tried.
 
   If the result is not a dictionary, or has a truthy `error`, raise
   `PiazzaResponseError("Piazza rejected the feed filter")`. Never include the
-  upstream error text. Otherwise pass `result.get("result")` to `_extract_posts`.
+  upstream error text. Exceptions raised by the request take the same path as in the
+  existing filters. Otherwise pass `result.get("result")` to `_extract_posts`.
 - Describe them in the tool as: `updated` = Piazza's "updated" filter; `unread` =
   posts you have not read; `unanswered` = questions without an answer.
 
@@ -128,9 +138,10 @@ An unparseable timestamp counts as missing, so the next source is tried.
 
 Keep `readOnlyHint: true`: the tools change no course content.
 
-### Optional live check
+### Profiler and optional live check
 
-The upstream names above are second-hand. Extend `PiazzaShapeProfiler` with
+The upstream names above are second-hand. The profiler change is required; only
+running it against Piazza is optional. Extend `PiazzaShapeProfiler` with
 `flag_value_counts`: for each of `no_answer`, `no_answer_followup`, `has_i`,
 `has_s`, `is_new`, `pin`, `tag_endorse_prof`, `tag_good_prof`, count how many
 sampled summaries fall into each class: `missing`, `null`, `false`, `true`, `zero`,
@@ -147,11 +158,19 @@ field name, change only the matching rule here and in code.
 - Normalizer: `status: "active"` with no flags gives `resolved` null;
   `no_answer` 0 gives true and 1 gives false; a note gives null; an `unanswered`
   tag beats `no_answer: 0`; malformed flags (`"yes"`, 2, `[]`) give null.
-- `content_snipet` reaches `snippet`; `modified` is used when `updated` is missing.
+- `is_pinned`: `{"pin": "yes"}` alone gives null, `{"tags": []}` gives false, and a
+  `pin` tag gives true.
+- `unresolved_followup_count`: 0 stays 0; `true`, -1 and `"2"` give null; a value over
+  the cap gives 1,000,000.
+- A follow-up with `no_answer` 1 has `resolved` false; a reply with it has null.
+- `content_snipet` reaches `snippet`; `modified` is used when `updated` is missing or
+  unparseable; a thread falls back to `history[0].created`.
 - An endorser entry with a unique sentinel as name and ID yields
   `instructor_endorsed` true and the sentinel appears nowhere in the output.
 - Client: `unread` and `unanswered` each make exactly one request with the
   parameters above; an upstream `error` holding a sentinel does not leak it.
+- Profiler: `flag_value_counts` classifies each class, and a sentinel flag value
+  counts as `other` without appearing in the output.
 - Service: four filters are rejected before any request.
 - Update `tests/fixtures/mcp_tool_catalog.json` and any test that encoded
   `active` as unresolved.

@@ -6,6 +6,7 @@ from ask_piazza.models.piazza import (
     MAX_PIAZZA_REVISION_BODY_LENGTH,
     MAX_PIAZZA_REVISIONS,
     MAX_PIAZZA_SNIPPET_LENGTH,
+    MAX_PIAZZA_STATE_COUNT,
     MAX_PIAZZA_SUBJECT_LENGTH,
 )
 
@@ -19,6 +20,12 @@ _NULLABLE_TIMESTAMP = {
 }
 _NULLABLE_BOOLEAN = {
     "anyOf": [{"type": "boolean"}, {"type": "null"}]
+}
+_NULLABLE_COUNT = {
+    "anyOf": [
+        {"type": "integer", "minimum": 0, "maximum": MAX_PIAZZA_STATE_COUNT},
+        {"type": "null"},
+    ]
 }
 _POST_KIND = {
     "type": "string",
@@ -101,6 +108,12 @@ _POST_SUMMARY_SCHEMA = {
         "resolved": _NULLABLE_BOOLEAN,
         "source_url": {"type": "string", "format": "uri", "maxLength": 500},
         "truncated": {"type": "boolean"},
+        "has_instructor_answer": _NULLABLE_BOOLEAN,
+        "has_student_answer": _NULLABLE_BOOLEAN,
+        "unresolved_followup_count": _NULLABLE_COUNT,
+        "instructor_endorsed": _NULLABLE_BOOLEAN,
+        "is_unread": _NULLABLE_BOOLEAN,
+        "is_pinned": _NULLABLE_BOOLEAN,
     },
     "required": [
         "post_number",
@@ -114,6 +127,12 @@ _POST_SUMMARY_SCHEMA = {
         "resolved",
         "source_url",
         "truncated",
+        "has_instructor_answer",
+        "has_student_answer",
+        "unresolved_followup_count",
+        "instructor_endorsed",
+        "is_unread",
+        "is_pinned",
     ],
     "additionalProperties": False,
 }
@@ -142,6 +161,8 @@ def _message_schema(depth: int = 0) -> dict:
             "updated_at": _NULLABLE_TIMESTAMP,
             "children": children,
             "truncated": {"type": "boolean"},
+            "resolved": _NULLABLE_BOOLEAN,
+            "instructor_endorsed": _NULLABLE_BOOLEAN,
         },
         "required": [
             "kind",
@@ -150,6 +171,8 @@ def _message_schema(depth: int = 0) -> dict:
             "updated_at",
             "children",
             "truncated",
+            "resolved",
+            "instructor_endorsed",
         ],
         "additionalProperties": False,
     }
@@ -193,6 +216,9 @@ _THREAD_SCHEMA = {
         "source_url": {"type": "string", "format": "uri", "maxLength": 500},
         "truncated": {"type": "boolean"},
         "skipped_child_count": {"type": "integer", "minimum": 0},
+        "unresolved_followup_count": _NULLABLE_COUNT,
+        "instructor_endorsed": _NULLABLE_BOOLEAN,
+        "is_pinned": _NULLABLE_BOOLEAN,
     },
     "required": [
         "post_number",
@@ -210,6 +236,9 @@ _THREAD_SCHEMA = {
         "source_url",
         "truncated",
         "skipped_child_count",
+        "unresolved_followup_count",
+        "instructor_endorsed",
+        "is_pinned",
     ],
     "additionalProperties": False,
 }
@@ -330,7 +359,13 @@ LIST_PIAZZA_FILTERED_POSTS_OUTPUT_SCHEMA = {
             "type": "array",
             "items": {
                 "type": "string",
-                "enum": ["updated", "following", "folder"],
+                "enum": [
+                    "updated",
+                    "unread",
+                    "unanswered",
+                    "following",
+                    "folder",
+                ],
             },
             "minItems": 1,
             "maxItems": 3,

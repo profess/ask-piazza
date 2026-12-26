@@ -115,6 +115,15 @@ def test_tool_contract_matches_catalog(session, tool_name, field):
             {"folder_name": None, "returned_count": 1, "truncated": True},
         ),
         (
+            "list-piazza-filtered-posts",
+            {"course_id": COURSE_OK, "filters": ["unanswered", "unread"]},
+            [
+                ["filtered", COURSE_OK, "unread", None],
+                ["filtered", COURSE_OK, "unanswered", None],
+            ],
+            {"filters": ["unread", "unanswered"], "returned_count": 2},
+        ),
+        (
             "get-piazza-post",
             POST,
             [["post", COURSE_OK, 7]],
@@ -185,6 +194,13 @@ def test_tool_call_reaches_service_and_returns_structured_content(
         (
             "list-piazza-filtered-posts",
             {"course_id": COURSE_OK, "filters": ["updated", "updated"]},
+        ),
+        (
+            "list-piazza-filtered-posts",
+            {
+                "course_id": COURSE_OK,
+                "filters": ["updated", "unread", "unanswered", "following"],
+            },
         ),
         (
             "list-piazza-filtered-posts",

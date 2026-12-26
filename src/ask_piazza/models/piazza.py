@@ -21,6 +21,7 @@ MAX_PIAZZA_NESTING_DEPTH = 3
 MAX_PIAZZA_MESSAGE_COUNT = 50
 MAX_PIAZZA_MESSAGES_TOTAL_LENGTH = 75_000
 MAX_PIAZZA_REVISIONS = 20
+MAX_PIAZZA_STATE_COUNT = 1_000_000
 MAX_PIAZZA_HISTORY_SCAN = 100
 MAX_PIAZZA_REVISION_BODY_LENGTH = 10_000
 MAX_PIAZZA_REVISION_TOTAL_LENGTH = 40_000
@@ -48,6 +49,12 @@ class PiazzaPostSummary:
     resolved: bool | None
     source_url: str
     truncated: bool = False
+    has_instructor_answer: bool | None = None
+    has_student_answer: bool | None = None
+    unresolved_followup_count: int | None = None
+    instructor_endorsed: bool | None = None
+    is_unread: bool | None = None
+    is_pinned: bool | None = None
 
 
 @dataclass(frozen=True)
@@ -58,6 +65,8 @@ class PiazzaMessage:
     updated_at: str | None
     children: tuple["PiazzaMessage", ...] = ()
     truncated: bool = False
+    resolved: bool | None = None
+    instructor_endorsed: bool | None = None
 
 
 @dataclass(frozen=True)
@@ -77,6 +86,9 @@ class PiazzaThread:
     source_url: str
     truncated: bool = False
     skipped_child_count: int = 0
+    unresolved_followup_count: int | None = None
+    instructor_endorsed: bool | None = None
+    is_pinned: bool | None = None
 
 
 @dataclass(frozen=True)

@@ -122,6 +122,8 @@ class PiazzaClient:
         folder_name: str | None,
     ) -> list[dict[str, Any]]:
         def load(piazza: Piazza) -> Any:
+            if filter_name in {"unread", "unanswered"}:
+                return self._load_direct_filter(piazza, course_id, filter_name)
             network = piazza.network(course_id)
             if filter_name == "updated":
                 feed_filter = network.feed_filters.unread()
@@ -135,6 +137,22 @@ class PiazzaClient:
 
         result = await self._run(load)
         return self._extract_posts(result, "filtered Piazza feed")
+
+    @staticmethod
+    def _load_direct_filter(
+        piazza: Piazza,
+        course_id: str,
+        filter_name: str,
+    ) -> Any:
+        """Request a feed filter that ``piazza-api`` has no class for."""
+        result = piazza._rpc_api.request(
+            "network.filter_feed",
+            {"sort": "updated", filter_name: 1},
+            nid=course_id,
+        )
+        if not isinstance(result, dict) or result.get("error"):
+            raise PiazzaResponseError("Piazza rejected the feed filter")
+        return result.get("result")
 
     async def _run(self, operation: Callable[[Piazza], T]) -> T:
         async with self._lock:

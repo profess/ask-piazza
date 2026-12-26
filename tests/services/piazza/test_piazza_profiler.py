@@ -32,3 +32,23 @@ def test_profiler_reports_aggregate_shapes_without_private_values():
     assert profile["child_depth_counts"] == {"1": 1, "2": 1}
     assert profile["html_field_count"] == 1
     assert_sensitive_value_absent(profile, private_marker)
+
+
+def test_profiler_classifies_state_flags_without_their_values():
+    private_marker = "PRIVATE_FLAG_VALUE_93D0"
+    values = [None, False, True, 0, 1, 2, private_marker]
+    summaries = [{"no_answer": value} for value in values] + [{}]
+
+    profile = PiazzaShapeProfiler().profile(summaries, None)
+
+    assert profile["flag_value_counts"]["no_answer"] == {
+        "missing": 1,
+        "null": 1,
+        "false": 1,
+        "true": 1,
+        "zero": 1,
+        "one": 1,
+        "other": 2,
+    }
+    assert profile["flag_value_counts"]["pin"]["missing"] == len(summaries)
+    assert_sensitive_value_absent(profile, private_marker)

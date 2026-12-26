@@ -9,7 +9,7 @@ and `AGENTS.md` alone.
 | # | Spec | Depends on | Status |
 | --- | --- | --- | --- |
 | 1 | [content-fidelity](content-fidelity.md) | nothing | Implemented |
-| 2 | [post-state](post-state.md) | 1 | Ready to goldfish |
+| 2 | [post-state](post-state.md) | 1 | Implemented; upstream field names unconfirmed |
 | 3 | [course-discovery-and-login](course-discovery-and-login.md) | 2 | Ready to goldfish |
 | 4 | [cross-course-tools](cross-course-tools.md) | 2, 3 | Ready to goldfish |
 | 5 | [guided-prompts](guided-prompts.md) | 4 | Ready to goldfish |

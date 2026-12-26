@@ -464,6 +464,13 @@ def test_filtered_posts_counts_malformed_entries_across_feeds():
         ),
         (
             lambda service: service.list_filtered_posts(
+                "abc123",
+                ["updated", "unread", "unanswered", "following"],
+            ),
+            "filters",
+        ),
+        (
+            lambda service: service.list_filtered_posts(
                 "abc123", ["following", "following"]
             ),
             "filters",
@@ -579,3 +586,56 @@ def test_filtered_posts_does_not_return_partial_initial_intersection():
                 "abc123", ["following", "folder"], "exam"
             )
         )
+
+
+def test_state_reaches_summary_and_thread_output():
+    client = FakeClient()
+    client.post_results = [[
+        {
+            "nr": 1,
+            "type": "question",
+            "subject": "Exam",
+            "no_answer": 0,
+            "has_i": 1,
+            "has_s": 0,
+            "no_answer_followup": 2,
+            "tag_good_prof": True,
+            "is_new": True,
+            "pin": 1,
+        }
+    ]]
+    client.thread_results = [{
+        "nr": 1,
+        "type": "question",
+        "subject": "Exam",
+        "no_answer": 1,
+        "no_answer_followup": 1,
+        "pin": 0,
+        "tag_good": [{"role": "ta"}],
+        "children": [
+            {
+                "type": "followup",
+                "subject": "Still stuck",
+                "no_answer": 1,
+                "tag_good": [],
+            }
+        ],
+    }]
+    service, _ = make_service(client)
+
+    summary = asyncio.run(service.list_posts("abc123"))["posts"][0]
+    thread = asyncio.run(service.get_post("abc123", 1))["thread"]
+
+    assert summary["resolved"] is True
+    assert summary["has_instructor_answer"] is True
+    assert summary["has_student_answer"] is False
+    assert summary["unresolved_followup_count"] == 2
+    assert summary["instructor_endorsed"] is True
+    assert summary["is_unread"] is True
+    assert summary["is_pinned"] is True
+    assert thread["resolved"] is False
+    assert thread["unresolved_followup_count"] == 1
+    assert thread["is_pinned"] is False
+    assert thread["instructor_endorsed"] is True
+    assert thread["followups"][0]["resolved"] is False
+    assert thread["followups"][0]["instructor_endorsed"] is False

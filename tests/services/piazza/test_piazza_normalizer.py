@@ -361,3 +361,188 @@ def test_long_code_body_is_cut_with_its_fence_closed():
     assert len(thread.body) <= MAX_PIAZZA_BODY_LENGTH
     assert thread.body.endswith("x\n```")
     assert thread.truncated is True
+
+
+def summarize(**raw):
+    return PiazzaNormalizer().normalize_summary(
+        {"nr": 1, "type": "question", "subject": "Question", **raw},
+        "abc123",
+    )
+
+
+def read_thread(**raw):
+    return PiazzaNormalizer().normalize_thread(
+        {"nr": 1, "type": "question", "subject": "Question", **raw},
+        "abc123",
+    )
+
+
+@pytest.mark.parametrize(
+    ("raw", "expected"),
+    [
+        ({"status": "active"}, None),
+        ({"status": "resolved"}, None),
+        ({"no_answer": 0}, True),
+        ({"no_answer": 1}, False),
+        ({"no_answer": False, "status": "active"}, True),
+        ({"no_answer": 0, "no_answer_followup": 3}, True),
+        ({"no_answer": 0, "tags": ["unanswered"]}, False),
+        ({"no_answer": 1, "resolved": True}, True),
+        ({"no_answer": 0, "type": "note"}, None),
+        ({"no_answer": "yes"}, None),
+        ({"no_answer": 2}, None),
+        ({"no_answer": []}, None),
+        ({"tags": "unanswered"}, None),
+    ],
+)
+def test_resolved_means_a_question_has_an_answer(raw, expected):
+    assert summarize(**raw).resolved is expected
+    assert read_thread(**raw).resolved is expected
+
+
+@pytest.mark.parametrize(
+    ("raw", "expected"),
+    [
+        ({}, None),
+        ({"pin": "yes"}, None),
+        ({"pin": None, "tags": None, "bucket_name": None}, None),
+        ({"pin": 0}, False),
+        ({"tags": []}, False),
+        ({"bucket_name": "Today"}, False),
+        ({"pin": 1}, True),
+        ({"pin": 0, "tags": ["pin"]}, True),
+        ({"bucket_name": "Pinned"}, True),
+    ],
+)
+def test_pinned_state_is_unknown_without_a_usable_signal(raw, expected):
+    assert summarize(**raw).is_pinned is expected
+    assert read_thread(**raw).is_pinned is expected
+
+
+@pytest.mark.parametrize(
+    ("value", "expected"),
+    [
+        (0, 0),
+        (3, 3),
+        (1_000_001, 1_000_000),
+        (True, None),
+        (-1, None),
+        ("2", None),
+        (None, None),
+    ],
+)
+def test_unresolved_followup_count_never_guesses(value, expected):
+    # ``==`` alone would accept ``True`` where 1 is meant.
+    for count in (
+        summarize(no_answer_followup=value).unresolved_followup_count,
+        read_thread(no_answer_followup=value).unresolved_followup_count,
+    ):
+        assert (type(count), count) == (type(expected), expected)
+
+
+@pytest.mark.parametrize(
+    ("raw", "expected"),
+    [
+        ({}, None),
+        ({"tag_good_prof": 0}, False),
+        ({"tag_endorse_prof": True, "tag_good_prof": 0}, True),
+        ({"tag_endorse_prof": 0, "tag_good_prof": True}, True),
+        ({"tag_good_prof": "yes"}, None),
+    ],
+)
+def test_summary_endorsement_combines_both_flags(raw, expected):
+    assert summarize(**raw).instructor_endorsed is expected
+
+
+@pytest.mark.parametrize(
+    ("endorsers", "expected"),
+    [
+        (None, None),
+        ("instructor", None),
+        ([], False),
+        ([{"role": "student"}, {"role": ["ta"]}, "ta", {}], False),
+        ([{"role": "student"}, {"role": "professor"}], True),
+        ([{"role": "ta"}], True),
+    ],
+)
+def test_thread_and_answer_endorsement_come_from_instructor_roles(
+    endorsers,
+    expected,
+):
+    thread = read_thread(
+        tag_good=endorsers,
+        children=[
+            {"type": "s_answer", "content": "Answer", "tag_good": endorsers}
+        ],
+    )
+
+    assert thread.instructor_endorsed is expected
+    assert thread.student_answer.instructor_endorsed is expected
+
+
+def test_endorser_identity_is_not_exposed():
+    sentinel = "SENSITIVE_ENDORSER_SENTINEL_2B9E"
+    endorsers = [{"role": "instructor", "name": sentinel, "id": sentinel}]
+    thread = read_thread(
+        tag_good=endorsers,
+        children=[
+            {"type": "i_answer", "content": "Answer", "tag_good": endorsers}
+        ],
+    )
+
+    assert thread.instructor_answer.instructor_endorsed is True
+    assert_sensitive_value_absent(asdict(thread), sentinel)
+
+
+def test_only_followups_report_whether_they_are_resolved():
+    thread = read_thread(
+        children=[
+            {"type": "i_answer", "content": "Answer", "no_answer": 0},
+            {
+                "type": "followup",
+                "subject": "Open",
+                "no_answer": 1,
+                "children": [
+                    {"type": "feedback", "subject": "Reply", "no_answer": 1}
+                ],
+            },
+            {"type": "followup", "subject": "Closed", "no_answer": 0},
+            {"type": "followup", "subject": "Unknown"},
+        ]
+    )
+
+    assert {item.body: item.resolved for item in thread.followups} == {
+        "Open": False,
+        "Closed": True,
+        "Unknown": None,
+    }
+    assert thread.instructor_answer.resolved is None
+    assert thread.followups[0].children[0].resolved is None
+
+
+@pytest.mark.parametrize(
+    ("raw", "expected"),
+    [
+        ({"content_snipet": "Real", "content_snip": "Other"}, "Real"),
+        ({"content_snipet": " ", "content_snip": "Other"}, "Other"),
+        ({"content_snipet": 5, "content": "Body"}, "Body"),
+    ],
+)
+def test_snippet_prefers_the_name_piazza_uses(raw, expected):
+    assert summarize(**raw).snippet == expected
+
+
+def test_updated_time_falls_back_to_the_next_usable_source():
+    modified = "2026-10-01T10:00:00Z"
+    newest = {"content": "Body", "created": "2026-10-02T10:00:00Z"}
+    oldest = {"content": "Old", "created": "2026-09-01T10:00:00Z"}
+
+    assert summarize(modified=modified).updated_at == modified
+    assert summarize(updated="soon", modified=modified).updated_at == modified
+    assert read_thread(
+        modified=modified, history=[newest]
+    ).updated_at == modified
+    assert read_thread(
+        updated="soon", history=[newest, oldest]
+    ).updated_at == newest["created"]
+    assert read_thread(history=["bad"]).updated_at is None

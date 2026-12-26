@@ -21,11 +21,19 @@ from .normalizer import PiazzaNormalizationError, PiazzaNormalizer
 
 PIAZZA_CACHE_SECONDS = 60
 MAX_PIAZZA_FILTER_FEED_SCAN = 500
-PIAZZA_FILTER_ORDER = ("updated", "following", "folder")
+PIAZZA_FILTER_ORDER = (
+    "updated",
+    "unread",
+    "unanswered",
+    "following",
+    "folder",
+)
+MAX_PIAZZA_FILTERS = 3
 PIAZZA_LIMITATIONS = [
     "unofficial_internal_api",
     "write_actions_unavailable",
     "attachments_unavailable",
+    "opening_posts_may_mark_read",
 ]
 
 
@@ -316,14 +324,14 @@ class PiazzaService:
         valid_filters = set(PIAZZA_FILTER_ORDER)
         if (
             type(filters) is not list
-            or not 1 <= len(filters) <= len(PIAZZA_FILTER_ORDER)
+            or not 1 <= len(filters) <= MAX_PIAZZA_FILTERS
             or any(type(value) is not str for value in filters)
             or any(value not in valid_filters for value in filters)
             or len(set(filters)) != len(filters)
         ):
             raise PiazzaValidationError(
                 "filters must contain 1 to 3 unique values from updated, "
-                "following, or folder"
+                "unread, unanswered, following, or folder"
             )
         return tuple(value for value in PIAZZA_FILTER_ORDER if value in filters)
 
@@ -381,6 +389,8 @@ class PiazzaService:
                 cls._serialize_message(child) for child in message.children
             ],
             "truncated": message.truncated,
+            "resolved": message.resolved,
+            "instructor_endorsed": message.instructor_endorsed,
         }
 
     @staticmethod
@@ -397,6 +407,12 @@ class PiazzaService:
             "resolved": summary.resolved,
             "source_url": summary.source_url,
             "truncated": summary.truncated,
+            "has_instructor_answer": summary.has_instructor_answer,
+            "has_student_answer": summary.has_student_answer,
+            "unresolved_followup_count": summary.unresolved_followup_count,
+            "instructor_endorsed": summary.instructor_endorsed,
+            "is_unread": summary.is_unread,
+            "is_pinned": summary.is_pinned,
         }
 
     @staticmethod
@@ -456,4 +472,7 @@ class PiazzaService:
             "source_url": thread.source_url,
             "truncated": thread.truncated,
             "skipped_child_count": thread.skipped_child_count,
+            "unresolved_followup_count": thread.unresolved_followup_count,
+            "instructor_endorsed": thread.instructor_endorsed,
+            "is_pinned": thread.is_pinned,
         }

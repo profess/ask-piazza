@@ -162,6 +162,7 @@ def register_piazza_tools(
         name="get-piazza-post",
         description=(
             "Get one complete bounded Piazza thread by post number. "
+            "Bodies are Markdown-style text; images appear as [image] links. "
             f"{_UNTRUSTED_CONTENT_WARNING}"
         ),
         output_schema=GET_PIAZZA_POST_OUTPUT_SCHEMA,

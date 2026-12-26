@@ -1,9 +1,6 @@
 from dataclasses import replace
 from datetime import datetime
-import re
 from typing import Any
-
-from bs4 import BeautifulSoup
 
 from ask_piazza.models.piazza import (
     MAX_PIAZZA_BODY_LENGTH,
@@ -27,8 +24,7 @@ from ask_piazza.models.piazza import (
     PiazzaThread,
 )
 
-
-_WHITESPACE = re.compile(r"\s+")
+from .text import render_block, render_inline, truncate_block
 
 
 class PiazzaNormalizationError(ValueError):
@@ -107,6 +103,7 @@ class PiazzaNormalizer:
             raw,
             "content",
             MAX_PIAZZA_BODY_LENGTH,
+            block=True,
         )
 
         instructor_answer = None
@@ -199,6 +196,7 @@ class PiazzaNormalizer:
             body, body_truncated = self._first_bounded(
                 (raw_revision.get("content"),),
                 MAX_PIAZZA_REVISION_BODY_LENGTH,
+                block=True,
             )
             if subject is None and body is None:
                 skipped += 1
@@ -282,6 +280,7 @@ class PiazzaNormalizer:
                 self._history_value(raw, field_order[1]),
             ),
             body_limit,
+            block=True,
         )
         if not body:
             return None, 0
@@ -327,21 +326,27 @@ class PiazzaNormalizer:
         raw: dict[str, Any],
         field: str,
         limit: int,
+        *,
+        block: bool = False,
     ) -> tuple[str | None, bool]:
         return self._first_bounded(
             (self._history_value(raw, field), raw.get(field)),
             limit,
+            block=block,
         )
 
     def _first_bounded(
         self,
         values: tuple[Any, ...],
         limit: int,
+        *,
+        block: bool = False,
     ) -> tuple[str | None, bool]:
         for value in values:
-            text = self._plain_text(value)
+            text = render_block(value) if block else render_inline(value)
             if text:
-                return (text[:limit], len(text) > limit)
+                cut = truncate_block(text, limit) if block else text[:limit]
+                return cut, len(text) > limit
         return None, False
 
     @staticmethod
@@ -424,18 +429,8 @@ class PiazzaNormalizer:
         return datetime.fromisoformat(value.replace("Z", "+00:00"))
 
     def _optional_text(self, value: Any, limit: int) -> str | None:
-        text = self._plain_text(value)
+        text = render_inline(value)
         return text[:limit] if text else None
-
-    @staticmethod
-    def _plain_text(value: Any) -> str | None:
-        if not isinstance(value, str):
-            return None
-        soup = BeautifulSoup(value, "html.parser")
-        for element in soup(["script", "style"]):
-            element.decompose()
-        text = _WHITESPACE.sub(" ", soup.get_text(" ", strip=True)).strip()
-        return text or None
 
     @staticmethod
     def _source_url(course_id: str, post_number: int) -> str:

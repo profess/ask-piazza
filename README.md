@@ -161,7 +161,7 @@ When running an installed wheel outside this checkout, provide the three
 | `list-piazza-courses` | None | None | Configured courses accessible to the account |
 | `list-piazza-posts` | `course_id` | `limit`: 1–25, default 10; `offset`: 0–500, default 0 | Recent post summaries |
 | `list-piazza-filtered-posts` | `course_id`, `filters` | 1–3 unique filters; `max_results`: 1–25, default 10; `folder_name` when using `folder` | Summaries matching every filter |
-| `get-piazza-post` | `course_id`, `post_number` | None | One bounded, normalized thread |
+| `get-piazza-post` | `course_id`, `post_number` | None | One bounded thread; bodies keep code, lists, and links |
 | `get-piazza-post-history` | `course_id`, `post_number` | `max_revisions`: 1–20, default 10 | Sanitized revisions or an unavailable result |
 | `search-piazza-posts` | `course_id`, `query` | Query: at most 200 characters; `max_results`: 1–25, default 10 | Matching post summaries |
 
@@ -187,7 +187,9 @@ Important behavior:
 - Every tool is read-only and restricted to the configured course allowlist.
 - The server does not post, answer, edit, download attachments, expose rosters,
   or perform instructor operations.
-- Returned post text is bounded plain text and labeled as untrusted
+- Bodies are Markdown-style text. Images appear as `[image]` links and are not
+  loaded or downloaded.
+- Returned post text is bounded and labeled as untrusted
   user-generated content. Large threads and result sets may be truncated.
 - Post revisions omit author, editor, anonymous mapping, and audit metadata.
 - Responses are cached in memory for 60 seconds. After a refresh failure, the

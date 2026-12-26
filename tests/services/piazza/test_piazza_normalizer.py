@@ -305,3 +305,59 @@ def test_history_caps_fields_and_aggregate_text():
 def test_normalizer_rejects_invalid_post_numbers(value):
     with pytest.raises(PiazzaNormalizationError):
         PiazzaNormalizer().normalize_summary({"id": value}, "abc123")
+
+
+def test_every_message_body_keeps_line_breaks():
+    code = "<pre>if x:\n    go()</pre>"
+    rendered = "```\nif x:\n    go()\n```"
+    raw = {
+        "nr": 9,
+        "type": "question",
+        "history": [{"subject": "Question", "content": code}],
+        "children": [
+            {"type": "i_answer", "history": [{"content": code}]},
+            {
+                "type": "followup",
+                "subject": code,
+                "children": [{"type": "feedback", "subject": code}],
+            },
+        ],
+    }
+
+    thread = PiazzaNormalizer().normalize_thread(raw, "abc123")
+    history = PiazzaNormalizer().normalize_history(raw, "abc123", 9, 10)
+
+    assert thread.body == rendered
+    assert thread.instructor_answer.body == rendered
+    assert thread.followups[0].body == rendered
+    assert thread.followups[0].children[0].body == rendered
+    assert [revision.body for revision in history.revisions] == [rendered]
+
+
+def test_subjects_and_snippets_stay_on_one_line():
+    raw = {
+        "nr": 9,
+        "subject": "Exam<br>room",
+        "content_snip": "Where<br>is it?",
+    }
+
+    summary = PiazzaNormalizer().normalize_summary(raw, "abc123")
+    thread = PiazzaNormalizer().normalize_thread(raw, "abc123")
+
+    assert summary.subject == thread.subject == "Exam room"
+    assert summary.snippet == "Where is it?"
+
+
+def test_long_code_body_is_cut_with_its_fence_closed():
+    thread = PiazzaNormalizer().normalize_thread(
+        {
+            "nr": 9,
+            "subject": "Question",
+            "content": f"<pre>{'x' * MAX_PIAZZA_BODY_LENGTH}</pre>",
+        },
+        "abc123",
+    )
+
+    assert len(thread.body) <= MAX_PIAZZA_BODY_LENGTH
+    assert thread.body.endswith("x\n```")
+    assert thread.truncated is True

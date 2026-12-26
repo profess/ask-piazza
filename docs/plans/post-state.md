@@ -73,7 +73,7 @@ On **summaries**, all nullable:
 | `unresolved_followup_count` | `_count(no_answer_followup)` |
 | `instructor_endorsed` | true if `_flag` of `tag_endorse_prof` or `tag_good_prof` is true; else false if either is false; else null |
 | `is_unread` | `_flag(is_new)` |
-| `is_pinned` | true if `_flag(pin)` is true, `tags` contains `pin`, or `bucket_name` is `Pinned`; else false if `_flag(pin)` is false, `tags` is a list, or `bucket_name` is a string; else null |
+| `is_pinned` | true if `_flag` of `pin` (feed items) or `is_pinned` (threads) is true, `tags` contains `pin`, or `bucket_name` is `Pinned`; else false if either flag is false, `tags` is a list, or `bucket_name` is a string; else null |
 
 On **threads**: `unresolved_followup_count` and `is_pinned`, by the same rules, and
 `instructor_endorsed`, by the rule below.
@@ -152,6 +152,13 @@ current session: it logs in to a real account and opens one thread, which may ma
 it as read. **Do not wait for this check.** Without it, ship the rules above and
 say in the pull request that field names are unconfirmed. If it shows a different
 field name, change only the matching rule here and in code.
+
+Result of the check on 2026-12-26, from five summaries and one thread, all pinned
+notes: `content_snipet`, `is_new`, `pin`, `no_answer_followup`, `tag_good_prof`,
+`updated`, `modified`, `bucket_name` and `tags` exist on summaries; `is_pinned`,
+`tag_good` and `no_answer_followup` exist on threads. The sample had no questions, so
+`no_answer`, `has_i` and `has_s` are still unconfirmed, as are both new filters.
+`tag_good_prof` appeared on only one summary, so Piazza may omit flags that are off.
 
 ### Tests
 

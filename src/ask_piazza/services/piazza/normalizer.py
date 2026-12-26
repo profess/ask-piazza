@@ -466,12 +466,16 @@ class PiazzaNormalizer:
         return self._answered(raw)
 
     def _pinned(self, raw: dict[str, Any]) -> bool | None:
-        pin = self._flag(raw.get("pin"))
+        # Feed items carry ``pin``; full threads carry ``is_pinned``.
+        flags = (
+            self._flag(raw.get("pin")),
+            self._flag(raw.get("is_pinned")),
+        )
         bucket = raw.get("bucket_name")
-        if pin or "pin" in self._tags(raw) or bucket == "Pinned":
+        if True in flags or "pin" in self._tags(raw) or bucket == "Pinned":
             return True
         if (
-            pin is False
+            False in flags
             or isinstance(raw.get("tags"), list)
             or isinstance(bucket, str)
         ):

@@ -410,6 +410,8 @@ def test_resolved_means_a_question_has_an_answer(raw, expected):
         ({"tags": []}, False),
         ({"bucket_name": "Today"}, False),
         ({"pin": 1}, True),
+        ({"is_pinned": False}, False),
+        ({"is_pinned": True, "tags": [], "bucket_name": "Today"}, True),
         ({"pin": 0, "tags": ["pin"]}, True),
         ({"bucket_name": "Pinned"}, True),
     ],

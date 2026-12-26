@@ -24,6 +24,13 @@ TOOL_CALLS = [
         {"course_id": "abc123", "query": "exam"},
         "search_posts",
     ),
+    ("list-piazza-recent-activity", {}, "list_recent_activity"),
+    ("search-piazza-all-courses", {"query": "exam"}, "search_all_courses"),
+    (
+        "get-piazza-posts",
+        {"course_id": "abc123", "post_numbers": [7]},
+        "get_posts",
+    ),
 ]
 
 

@@ -1,12 +1,14 @@
 from collections.abc import Awaitable, Callable
 from copy import deepcopy
 from dataclasses import asdict
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
+import json
 import time
 from typing import Any
 
 from ask_piazza.config import COURSE_ID_PATTERN, PiazzaConfig
 from ask_piazza.models.piazza import (
+    MAX_PIAZZA_BATCH_ITEMS,
     MAX_PIAZZA_REVISIONS,
     PiazzaMessage,
     PiazzaPostHistory,
@@ -15,7 +17,11 @@ from ask_piazza.models.piazza import (
     PiazzaThread,
 )
 
-from .client import PiazzaClientProtocol
+from .client import (
+    PiazzaClientProtocol,
+    PiazzaResponseError,
+    PiazzaTimeoutError,
+)
 from .errors import PiazzaAuthenticationError, PiazzaClientError
 from .normalizer import PiazzaNormalizationError, PiazzaNormalizer
 
@@ -30,6 +36,8 @@ PIAZZA_FILTER_ORDER = (
     "folder",
 )
 MAX_PIAZZA_FILTERS = 3
+PIAZZA_ACTIVITY_PAGE_SIZE = 100
+MAX_PIAZZA_BATCH_LENGTH = 100_000
 PIAZZA_LIMITATIONS = [
     "unofficial_internal_api",
     "write_actions_unavailable",
@@ -50,11 +58,15 @@ class PiazzaService:
         normalizer: PiazzaNormalizer,
         *,
         monotonic_provider: Callable[[], float] | None = None,
+        utc_now_provider: Callable[[], datetime] | None = None,
     ):
         self.config = config
         self.client = client
         self.normalizer = normalizer
         self.monotonic_provider = monotonic_provider or time.monotonic
+        self.utc_now_provider = utc_now_provider or (
+            lambda: datetime.now(timezone.utc)
+        )
         self._cache: dict[str, tuple[float, dict[str, Any]]] = {}
 
     async def list_courses(
@@ -194,13 +206,7 @@ class PiazzaService:
         query: str,
         max_results: int = 10,
     ) -> dict[str, Any]:
-        if not isinstance(query, str):
-            raise PiazzaValidationError("query must be a string")
-        normalized_query = query.strip()
-        if not normalized_query:
-            raise PiazzaValidationError("query must not be empty")
-        if len(normalized_query) > 200:
-            raise PiazzaValidationError("query cannot exceed 200 characters")
+        normalized_query = self._validate_query(query)
         self._validate_integer(max_results, "max_results", 1, 25)
         await self._require_course(course_id)
 
@@ -302,6 +308,261 @@ class PiazzaService:
             load,
         )
 
+    async def list_recent_activity(
+        self,
+        course_ids: list[str] | None = None,
+        hours: int = 24,
+        max_results: int = 25,
+    ) -> dict[str, Any]:
+        self._validate_integer(hours, "hours", 1, 720)
+        self._validate_integer(max_results, "max_results", 1, 50)
+        selected, parts = await self._select_courses(course_ids)
+        cutoff = self.utc_now_provider() - timedelta(hours=hours)
+
+        matches = []
+        courses = []
+        errors = []
+        for position, (course_id, name) in enumerate(selected):
+            feed, error = await self._attempt(self._activity_feed(course_id))
+            entry = {
+                "course_id": course_id,
+                "name": name,
+                **self._status(error),
+                "matched_count": 0,
+                "undated_post_count": 0,
+                "skipped_post_count": 0,
+                "coverage_complete": False,
+            }
+            courses.append(entry)
+            if feed is None:
+                errors.append(error)
+                continue
+            parts.append(feed)
+            entry["skipped_post_count"] = feed["skipped_post_count"]
+            entry["coverage_complete"] = (
+                feed["raw_count"] < PIAZZA_ACTIVITY_PAGE_SIZE
+            )
+            for post in feed["posts"]:
+                if post["updated_at"] is None:
+                    entry["undated_post_count"] += 1
+                    continue
+                updated = self.normalizer.parse_timestamp(post["updated_at"])
+                if updated >= cutoff:
+                    entry["matched_count"] += 1
+                    matches.append(
+                        ((updated, -position, post["post_number"]), post)
+                    )
+                elif post["is_pinned"] is False:
+                    # Only pinned posts are out of order, so the page reached
+                    # back past the cutoff.
+                    entry["coverage_complete"] = True
+        self._raise_if_all_failed(errors, selected)
+
+        matches.sort(key=lambda match: match[0], reverse=True)
+        posts = [post for _, post in matches[:max_results]]
+        return self._combined_response(
+            parts,
+            hours=hours,
+            since=cutoff.isoformat(),
+            returned_count=len(posts),
+            truncated=len(matches) > max_results,
+            posts=posts,
+            courses=courses,
+        )
+
+    async def _activity_feed(self, course_id: str) -> dict[str, Any]:
+        """Load one course's newest posts, cached for any number of hours."""
+
+        async def load() -> dict[str, Any]:
+            raw_posts = await self.client.list_posts(
+                course_id,
+                PIAZZA_ACTIVITY_PAGE_SIZE,
+                0,
+            )
+            posts, skipped = self._normalize_summaries(
+                raw_posts,
+                course_id,
+                PIAZZA_ACTIVITY_PAGE_SIZE,
+            )
+            return self._response(
+                raw_count=len(raw_posts),
+                skipped_post_count=skipped,
+                posts=posts,
+            )
+
+        return await self._cached(f"activity:{course_id}", load)
+
+    async def search_all_courses(
+        self,
+        query: str,
+        course_ids: list[str] | None = None,
+        max_results_per_course: int = 5,
+    ) -> dict[str, Any]:
+        normalized_query = self._validate_query(query)
+        self._validate_integer(
+            max_results_per_course,
+            "max_results_per_course",
+            1,
+            5,
+        )
+        selected, parts = await self._select_courses(course_ids)
+
+        courses = []
+        errors = []
+        for course_id, name in selected:
+            result, error = await self._attempt(
+                self.search_posts(
+                    course_id,
+                    normalized_query,
+                    max_results_per_course,
+                )
+            )
+            if result is None:
+                errors.append(error)
+            else:
+                parts.append(result)
+            courses.append(
+                {
+                    "course_id": course_id,
+                    "name": name,
+                    **self._status(error),
+                    "returned_count": result["returned_count"] if result else 0,
+                    "truncated": result["truncated"] if result else False,
+                    "posts": result["posts"] if result else [],
+                }
+            )
+        self._raise_if_all_failed(errors, selected)
+
+        return self._combined_response(
+            parts,
+            query=normalized_query,
+            returned_count=sum(course["returned_count"] for course in courses),
+            courses=courses,
+        )
+
+    async def get_posts(
+        self,
+        course_id: str,
+        post_numbers: list[int],
+    ) -> dict[str, Any]:
+        self._validate_unique_list(post_numbers, "post_numbers", int)
+        for post_number in post_numbers:
+            self._validate_integer(
+                post_number,
+                "post_numbers items",
+                1,
+                1_000_000_000,
+            )
+        await self._require_course(course_id)
+
+        parts = []
+        failed = []
+        errors = []
+        omitted = []
+        length = 0
+        for position, post_number in enumerate(post_numbers):
+            if length >= MAX_PIAZZA_BATCH_LENGTH:
+                # Not fetched, so Piazza does not mark them as read.
+                omitted = post_numbers[position:]
+                break
+            result, error = await self._attempt(
+                self.get_post(course_id, post_number)
+            )
+            if result is None:
+                errors.append(error)
+                failed.append(
+                    {
+                        "post_number": post_number,
+                        "error_code": self._status(error)["error_code"],
+                    }
+                )
+                continue
+            parts.append(result)
+            length += len(json.dumps(result["thread"], ensure_ascii=False))
+        self._raise_if_all_failed(errors, post_numbers)
+
+        return self._combined_response(
+            parts,
+            course_id=course_id,
+            returned_count=len(parts),
+            threads=[part["thread"] for part in parts],
+            failed=failed,
+            omitted_post_numbers=omitted,
+        )
+
+    async def _select_courses(
+        self,
+        course_ids: list[str] | None,
+    ) -> tuple[list[tuple[str, str]], list[dict[str, Any]]]:
+        """Return course IDs with names, and any response used to choose them."""
+        if course_ids is not None:
+            self._validate_unique_list(course_ids, "course_ids", str)
+            return [
+                (course_id, await self._require_course(course_id))
+                for course_id in course_ids
+            ], []
+
+        directory = await self._course_directory()
+        courses = [
+            (course["course_id"], course["name"])
+            for course in directory["courses"]
+            if course["is_active"] is not False
+        ]
+        if not courses:
+            raise PiazzaClientError("No active Piazza courses found")
+        if len(courses) > MAX_PIAZZA_BATCH_ITEMS:
+            raise PiazzaValidationError(
+                "More than 10 active courses; pass course_ids"
+            )
+        return courses, [directory]
+
+    @staticmethod
+    async def _attempt(
+        load: Awaitable[dict[str, Any]],
+    ) -> tuple[dict[str, Any] | None, PiazzaClientError | None]:
+        """Return a result or the failure that affects only this item."""
+        try:
+            return await load, None
+        except PiazzaAuthenticationError:
+            raise
+        except PiazzaClientError as error:
+            return None, error
+
+    @staticmethod
+    def _status(error: PiazzaClientError | None) -> dict[str, str | None]:
+        if error is None:
+            return {"status": "ok", "error_code": None}
+        if isinstance(error, PiazzaTimeoutError):
+            code = "timeout"
+        elif isinstance(error, PiazzaResponseError):
+            code = "invalid_response"
+        else:
+            code = "unavailable"
+        return {"status": "failed", "error_code": code}
+
+    @staticmethod
+    def _raise_if_all_failed(
+        errors: list[PiazzaClientError],
+        items: list[Any],
+    ) -> None:
+        if len(errors) == len(items):
+            raise errors[0]
+
+    def _combined_response(
+        self,
+        parts: list[dict[str, Any]],
+        **values: Any,
+    ) -> dict[str, Any]:
+        """Report the age of the oldest part, not the time of assembly."""
+        return self._response(
+            fetched_at=min(
+                (part["fetched_at"] for part in parts),
+                key=datetime.fromisoformat,
+            ),
+            stale=any(part["stale"] for part in parts),
+            **values,
+        )
+
     async def _cached(
         self,
         key: str,
@@ -344,8 +605,11 @@ class PiazzaService:
             posts.append(self._serialize_summary(summary))
         return posts, skipped
 
-    async def _require_course(self, course_id: str) -> None:
-        """Reject courses the user may not read; validate other input first."""
+    async def _require_course(self, course_id: str) -> str:
+        """Return the course's name, or reject one the user may not read.
+
+        Validate other input first, because this may make a request.
+        """
         if not isinstance(course_id, str) or not COURSE_ID_PATTERN.fullmatch(
             course_id
         ):
@@ -355,14 +619,38 @@ class PiazzaService:
                 raise PiazzaValidationError(
                     "course_id is not a configured Piazza course"
                 )
-            return
+            return self.config.courses[course_id]
         directory = await self._course_directory()
-        if all(
-            course["course_id"] != course_id for course in directory["courses"]
+        for course in directory["courses"]:
+            if course["course_id"] == course_id:
+                return course["name"]
+        raise PiazzaValidationError(
+            "course_id is not one of your Piazza courses"
+        )
+
+    @staticmethod
+    def _validate_query(query: object) -> str:
+        if not isinstance(query, str):
+            raise PiazzaValidationError("query must be a string")
+        normalized_query = query.strip()
+        if not normalized_query:
+            raise PiazzaValidationError("query must not be empty")
+        if len(normalized_query) > 200:
+            raise PiazzaValidationError("query cannot exceed 200 characters")
+        return normalized_query
+
+    @staticmethod
+    def _validate_unique_list(values: object, name: str, kind: type) -> None:
+        if (
+            type(values) is not list
+            or not 1 <= len(values) <= MAX_PIAZZA_BATCH_ITEMS
+            or any(type(value) is not kind for value in values)
         ):
             raise PiazzaValidationError(
-                "course_id is not one of your Piazza courses"
+                f"{name} must be a list of 1 to {MAX_PIAZZA_BATCH_ITEMS} values"
             )
+        if len(set(values)) != len(values):
+            raise PiazzaValidationError(f"{name} must be unique")
 
     @staticmethod
     def _validate_filters(filters: object) -> tuple[str, ...]:
@@ -412,12 +700,11 @@ class PiazzaService:
                 f"{name} must be an integer from {minimum} to {maximum}"
             )
 
-    @staticmethod
-    def _response(**values: Any) -> dict[str, Any]:
+    def _response(self, **values: Any) -> dict[str, Any]:
         return {
             "source": "piazza",
             "content_trust": "untrusted_user_generated",
-            "fetched_at": datetime.now(timezone.utc).isoformat(),
+            "fetched_at": self.utc_now_provider().isoformat(),
             "stale": False,
             "limitations": list(PIAZZA_LIMITATIONS),
             **values,

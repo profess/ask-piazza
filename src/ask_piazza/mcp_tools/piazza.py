@@ -8,9 +8,12 @@ from pydantic import Field
 from ask_piazza.mcp_schemas import (
     GET_PIAZZA_POST_HISTORY_OUTPUT_SCHEMA,
     GET_PIAZZA_POST_OUTPUT_SCHEMA,
+    GET_PIAZZA_POSTS_OUTPUT_SCHEMA,
     LIST_PIAZZA_COURSES_OUTPUT_SCHEMA,
     LIST_PIAZZA_FILTERED_POSTS_OUTPUT_SCHEMA,
     LIST_PIAZZA_POSTS_OUTPUT_SCHEMA,
+    LIST_PIAZZA_RECENT_ACTIVITY_OUTPUT_SCHEMA,
+    SEARCH_PIAZZA_ALL_COURSES_OUTPUT_SCHEMA,
     SEARCH_PIAZZA_POSTS_OUTPUT_SCHEMA,
 )
 from ask_piazza.mcp_tools.boundary import run_tool
@@ -42,6 +45,19 @@ _CourseId = Annotated[
 ]
 _PostNumber = Annotated[int, Field(ge=1)]
 _MaxResults = Annotated[int, Field(ge=1, le=25)]
+# uniqueItems is advertised to clients only; PiazzaService rejects duplicates.
+_CourseIds = Annotated[
+    Annotated[
+        list[_CourseId],
+        Field(
+            min_length=1,
+            max_length=10,
+            json_schema_extra={"uniqueItems": True},
+        ),
+    ]
+    | None,
+    Field(description="Leave out to use every active course."),
+]
 
 
 def register_piazza_tools(
@@ -242,4 +258,82 @@ def register_piazza_tools(
             "search-piazza-posts",
             SEARCH_PIAZZA_POSTS_OUTPUT_SCHEMA,
             lambda: get_service().search_posts(course_id, query, max_results),
+        )
+
+    @mcp.tool(
+        name="list-piazza-recent-activity",
+        description=(
+            "List posts with new activity in the last N hours across your "
+            "Piazza courses, newest first. Returns summaries and does not mark "
+            "posts as read. If coverage_complete is false for a course, say "
+            f"that older activity may be missing. {_UNTRUSTED_CONTENT_WARNING}"
+        ),
+        output_schema=LIST_PIAZZA_RECENT_ACTIVITY_OUTPUT_SCHEMA,
+        annotations=_READ_ONLY_ANNOTATIONS,
+    )
+    async def list_recent_activity(
+        course_ids: _CourseIds = None,
+        hours: Annotated[int, Field(ge=1, le=720)] = 24,
+        max_results: Annotated[int, Field(ge=1, le=50)] = 25,
+    ) -> dict[str, Any]:
+        return await run_tool(
+            "list-piazza-recent-activity",
+            LIST_PIAZZA_RECENT_ACTIVITY_OUTPUT_SCHEMA,
+            lambda: get_service().list_recent_activity(
+                course_ids,
+                hours,
+                max_results,
+            ),
+        )
+
+    @mcp.tool(
+        name="search-piazza-all-courses",
+        description=(
+            "Search all your active Piazza courses at once. Results are "
+            "grouped by course and are not ranked across courses. "
+            f"{_UNTRUSTED_CONTENT_WARNING}"
+        ),
+        output_schema=SEARCH_PIAZZA_ALL_COURSES_OUTPUT_SCHEMA,
+        annotations=_READ_ONLY_ANNOTATIONS,
+    )
+    async def search_all_courses(
+        query: Annotated[str, Field(min_length=1, max_length=200)],
+        course_ids: _CourseIds = None,
+        max_results_per_course: Annotated[int, Field(ge=1, le=5)] = 5,
+    ) -> dict[str, Any]:
+        return await run_tool(
+            "search-piazza-all-courses",
+            SEARCH_PIAZZA_ALL_COURSES_OUTPUT_SCHEMA,
+            lambda: get_service().search_all_courses(
+                query,
+                course_ids,
+                max_results_per_course,
+            ),
+        )
+
+    @mcp.tool(
+        name="get-piazza-posts",
+        description=(
+            "Read up to 10 Piazza threads from one course in one call. "
+            f"{_READ_MARK_WARNING} If omitted_post_numbers is not empty, "
+            f"request those in another call. {_UNTRUSTED_CONTENT_WARNING}"
+        ),
+        output_schema=GET_PIAZZA_POSTS_OUTPUT_SCHEMA,
+        annotations=_READ_ONLY_ANNOTATIONS,
+    )
+    async def get_posts(
+        course_id: _CourseId,
+        post_numbers: Annotated[
+            list[Annotated[int, Field(ge=1, le=1_000_000_000)]],
+            Field(
+                min_length=1,
+                max_length=10,
+                json_schema_extra={"uniqueItems": True},
+            ),
+        ],
+    ) -> dict[str, Any]:
+        return await run_tool(
+            "get-piazza-posts",
+            GET_PIAZZA_POSTS_OUTPUT_SCHEMA,
+            lambda: get_service().get_posts(course_id, post_numbers),
         )

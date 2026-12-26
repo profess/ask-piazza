@@ -14,9 +14,12 @@ import sys
 EXPECTED_TOOLS = {
     "get-piazza-post",
     "get-piazza-post-history",
+    "get-piazza-posts",
     "list-piazza-courses",
     "list-piazza-filtered-posts",
     "list-piazza-posts",
+    "list-piazza-recent-activity",
+    "search-piazza-all-courses",
     "search-piazza-posts",
 }
 

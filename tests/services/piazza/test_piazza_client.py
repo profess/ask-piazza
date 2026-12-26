@@ -82,8 +82,24 @@ class FakePiazza:
         return self.fake_network
 
 
+class FakeTime:
+    """A clock that only moves when something sleeps or ``now`` is changed."""
+
+    def __init__(self):
+        self.now = 100.0
+        self.sleeps = []
+
+    def clock(self):
+        return self.now
+
+    async def sleep(self, seconds):
+        self.sleeps.append(seconds)
+        self.now += seconds
+
+
 def test_client_adapts_supported_read_operations_without_live_requests():
-    client = PiazzaClient(config())
+    time = FakeTime()
+    client = PiazzaClient(config(), clock=time.clock, sleep=time.sleep)
     client._piazza = FakePiazza()
 
     courses = asyncio.run(client.list_courses())
@@ -301,11 +317,16 @@ def world(monkeypatch):
 
 
 def session_client(tmp_path, session_id="saved-session"):
+    time = FakeTime()
     path = tmp_path / "session.json"
     if session_id is not None:
         save_session(path, session_id)
     return PiazzaClient(
-        PiazzaConfig(email=None, password=None, courses=None, session_file=path)
+        PiazzaConfig(
+            email=None, password=None, courses=None, session_file=path
+        ),
+        clock=time.clock,
+        sleep=time.sleep,
     )
 
 
@@ -450,3 +471,29 @@ def test_course_list_rejects_a_status_without_networks(world):
         asyncio.run(PiazzaClient(config()).list_courses())
 
     assert len(world.logins) == 1
+
+
+def test_operations_start_at_least_half_a_second_apart(world):
+    time = FakeTime()
+    client = PiazzaClient(config(), clock=time.clock, sleep=time.sleep)
+
+    asyncio.run(client.get_post("abc123", 1))
+    time.now += 0.125
+    asyncio.run(client.get_post("abc123", 2))
+    asyncio.run(client.get_post("abc123", 3))
+    time.now += 0.5
+    asyncio.run(client.get_post("abc123", 4))
+
+    assert time.sleeps == [0.375, 0.5]
+
+
+def test_probe_and_renewed_login_are_not_spaced(world):
+    time = FakeTime()
+    client = PiazzaClient(config(), clock=time.clock, sleep=time.sleep)
+    world.request_script = [REJECTED]
+    world.status_script = [{}]
+
+    asyncio.run(client.get_post("abc123", 1))
+
+    assert (len(world.logins), world.requests, world.probes) == (2, 2, 1)
+    assert time.sleeps == []

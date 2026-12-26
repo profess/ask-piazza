@@ -274,7 +274,7 @@ class PiazzaNormalizer:
         ):
             ordering = "chronological"
             revisions.sort(
-                key=lambda revision: self._parsed_timestamp(
+                key=lambda revision: self.parse_timestamp(
                     revision.created_at
                 )
             )
@@ -565,7 +565,7 @@ class PiazzaNormalizer:
         return parsed.isoformat().replace("+00:00", "Z")[:100]
 
     @staticmethod
-    def _parsed_timestamp(value: str | None) -> datetime:
+    def parse_timestamp(value: str | None) -> datetime:
         if value is None:
             raise ValueError("timestamp is required for chronological ordering")
         return datetime.fromisoformat(value.replace("Z", "+00:00"))

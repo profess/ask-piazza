@@ -111,7 +111,11 @@ A typical conversation moves from course discovery to a specific thread:
 
    > Open Piazza post 42 in CMSC 132 and summarize the instructor answer.
 
-4. Review how the post changed:
+4. Catch up on everything at once:
+
+   > What did I miss on Piazza in the last day?
+
+5. Review how a post changed:
 
    > Show me the edit history for Piazza post 42 in CMSC 132.
 
@@ -195,6 +199,9 @@ credentials, cookies, course IDs, or post contents in logs.
 | `list-piazza-filtered-posts` | `course_id`, `filters` | 1–3 unique filters; `max_results`: 1–25, default 10; `folder_name` when using `folder` | Summaries matching every filter |
 | `get-piazza-post` | `course_id`, `post_number` | None | One bounded thread; bodies keep code, lists, and links |
 | `get-piazza-post-history` | `course_id`, `post_number` | `max_revisions`: 1–20, default 10 | Sanitized revisions or an unavailable result |
+| `get-piazza-posts` | `course_id`, `post_numbers` | 1–10 unique post numbers | Several bounded threads from one course |
+| `list-piazza-recent-activity` | None | `course_ids`: 1–10, default all active courses; `hours`: 1–720, default 24; `max_results`: 1–50, default 25 | Posts updated in that time across courses, newest first |
+| `search-piazza-all-courses` | `query` | Query: at most 200 characters; `course_ids`: as above; `max_results_per_course`: 1–5, default 5 | Matching post summaries, grouped by course |
 | `search-piazza-posts` | `course_id`, `query` | Query: at most 200 characters; `max_results`: 1–25, default 10 | Matching post summaries |
 
 All course-scoped tools accept only courses you are enrolled in. If you set
@@ -224,6 +231,13 @@ Important behavior:
   result is not an atomic snapshot.
 - Filtered feeds are not paginated. The server scans at most 500 entries from
   each feed and returns at most 25 summaries.
+- The cross-course tools ask Piazza for one course at a time, at least half a
+  second apart. If one course fails, the others are still returned and that
+  course is marked `failed`. With more than 10 active courses, pass `course_ids`.
+- `list-piazza-recent-activity` checks up to 100 posts per course.
+  `coverage_complete: false` means older activity may be missing.
+- `get-piazza-posts` stops opening threads once it has about 100,000 characters.
+  The rest are listed in `omitted_post_numbers` and are not opened.
 - Post history is available only when Piazza includes it in the post response.
   A revision's `sequence` is its position in the current response, not a
   stable Piazza revision ID.

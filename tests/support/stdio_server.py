@@ -5,6 +5,7 @@ replaced. It never reads the checkout's ``.env`` and makes no network calls.
 Run as ``python -m tests.support.stdio_server {scripted|unconfigured}``.
 """
 
+from datetime import datetime, timezone
 import itertools
 import json
 import os
@@ -47,6 +48,7 @@ def _summary(post_number: int) -> dict[str, Any]:
         "subject": f"Exam {post_number}",
         "content_snip": "When is it?",
         "folders": ["exam"],
+        "updated": datetime.now(timezone.utc).isoformat(),
     }
 
 

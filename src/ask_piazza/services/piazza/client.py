@@ -1,5 +1,6 @@
 import asyncio
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
+import time
 from typing import Any, Protocol, TypeVar
 
 from piazza_api import Piazza
@@ -16,6 +17,9 @@ from ask_piazza.config import PiazzaConfig
 
 from .errors import PiazzaAuthenticationError, PiazzaClientError
 from .session import load_session
+
+
+MIN_REQUEST_INTERVAL_SECONDS = 0.5
 
 
 class PiazzaTimeoutError(PiazzaClientError):
@@ -83,8 +87,17 @@ T = TypeVar("T")
 class PiazzaClient:
     """Async, bounded adapter around the synchronous unofficial Piazza API."""
 
-    def __init__(self, config: PiazzaConfig):
+    def __init__(
+        self,
+        config: PiazzaConfig,
+        *,
+        clock: Callable[[], float] = time.monotonic,
+        sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
+    ):
         self.config = config
+        self._clock = clock
+        self._sleep = sleep
+        self._last_start: float | None = None
         self._piazza: Piazza | None = None
         self._lock = asyncio.Lock()
 
@@ -196,7 +209,16 @@ class PiazzaClient:
 
     async def _run(self, operation: Callable[[Piazza], T]) -> T:
         async with self._lock:
+            await self._space_requests()
             return await asyncio.to_thread(self._run_sync, operation)
+
+    async def _space_requests(self) -> None:
+        """Keep operations apart, so that bursts do not get the account blocked."""
+        if self._last_start is not None:
+            elapsed = self._clock() - self._last_start
+            if elapsed < MIN_REQUEST_INTERVAL_SECONDS:
+                await self._sleep(MIN_REQUEST_INTERVAL_SECONDS - elapsed)
+        self._last_start = self._clock()
 
     def _run_sync(self, operation: Callable[[Piazza], T]) -> T:
         """Run one operation, logging in again once if the session expired."""

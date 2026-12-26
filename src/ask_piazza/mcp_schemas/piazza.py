@@ -1,4 +1,5 @@
 from ask_piazza.models.piazza import (
+    MAX_PIAZZA_BATCH_ITEMS,
     MAX_PIAZZA_BODY_LENGTH,
     MAX_PIAZZA_COURSE_FOLDERS,
     MAX_PIAZZA_FOLDER_LENGTH,
@@ -505,3 +506,128 @@ GET_PIAZZA_POST_HISTORY_OUTPUT_SCHEMA = {
         },
     ],
 }
+
+_ERROR_CODES = ["timeout", "invalid_response", "unavailable"]
+
+
+def _course_result_schema(properties: dict) -> dict:
+    """Describe one course's part of a cross-course response."""
+    properties = {
+        "course_id": {"type": "string", "minLength": 1, "maxLength": 200},
+        "name": {"type": "string", "minLength": 1, "maxLength": 200},
+        "status": {"type": "string", "enum": ["ok", "failed"]},
+        "error_code": {
+            "anyOf": [
+                {"type": "string", "enum": _ERROR_CODES},
+                {"type": "null"},
+            ]
+        },
+        **properties,
+    }
+    return {
+        "type": "array",
+        "items": {
+            "type": "object",
+            "properties": properties,
+            "required": list(properties),
+            "additionalProperties": False,
+        },
+        "minItems": 1,
+        "maxItems": MAX_PIAZZA_BATCH_ITEMS,
+    }
+
+
+def _combined_output_schema(properties: dict) -> dict:
+    properties = {**_metadata_properties(), **properties}
+    return {
+        "type": "object",
+        "properties": properties,
+        "required": list(properties),
+        "additionalProperties": False,
+    }
+
+
+LIST_PIAZZA_RECENT_ACTIVITY_OUTPUT_SCHEMA = _combined_output_schema(
+    {
+        "hours": {"type": "integer", "minimum": 1, "maximum": 720},
+        "since": {"type": "string", "format": "date-time"},
+        "returned_count": {"type": "integer", "minimum": 0, "maximum": 50},
+        "truncated": {"type": "boolean"},
+        "posts": {
+            "type": "array",
+            "items": _POST_SUMMARY_SCHEMA,
+            "maxItems": 50,
+        },
+        "courses": _course_result_schema(
+            {
+                "matched_count": {"type": "integer", "minimum": 0},
+                "undated_post_count": {"type": "integer", "minimum": 0},
+                "skipped_post_count": {"type": "integer", "minimum": 0},
+                "coverage_complete": {"type": "boolean"},
+            }
+        ),
+    }
+)
+
+SEARCH_PIAZZA_ALL_COURSES_OUTPUT_SCHEMA = _combined_output_schema(
+    {
+        "query": {"type": "string", "minLength": 1, "maxLength": 200},
+        "returned_count": {"type": "integer", "minimum": 0, "maximum": 50},
+        "courses": _course_result_schema(
+            {
+                "returned_count": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 5,
+                },
+                "truncated": {"type": "boolean"},
+                "posts": {
+                    "type": "array",
+                    "items": _POST_SUMMARY_SCHEMA,
+                    "maxItems": 5,
+                },
+            }
+        ),
+    }
+)
+
+_POST_NUMBER_SCHEMA = {
+    "type": "integer",
+    "minimum": 1,
+    "maximum": 1_000_000_000,
+}
+
+GET_PIAZZA_POSTS_OUTPUT_SCHEMA = _combined_output_schema(
+    {
+        "course_id": {"type": "string", "minLength": 1, "maxLength": 200},
+        "returned_count": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": MAX_PIAZZA_BATCH_ITEMS,
+        },
+        "threads": {
+            "type": "array",
+            "items": _THREAD_SCHEMA,
+            "minItems": 1,
+            "maxItems": MAX_PIAZZA_BATCH_ITEMS,
+        },
+        "failed": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "properties": {
+                    "post_number": _POST_NUMBER_SCHEMA,
+                    "error_code": {"type": "string", "enum": _ERROR_CODES},
+                },
+                "required": ["post_number", "error_code"],
+                "additionalProperties": False,
+            },
+            "maxItems": MAX_PIAZZA_BATCH_ITEMS,
+        },
+        "omitted_post_numbers": {
+            "type": "array",
+            "items": _POST_NUMBER_SCHEMA,
+            "maxItems": MAX_PIAZZA_BATCH_ITEMS,
+        },
+    }
+)

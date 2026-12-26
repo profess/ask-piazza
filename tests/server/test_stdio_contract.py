@@ -153,6 +153,37 @@ def test_tool_contract_matches_catalog(session, tool_name, field):
             [["search", COURSE_OK, "exam"]],
             {"query": "exam", "returned_count": 1, "truncated": True},
         ),
+        (
+            "list-piazza-recent-activity",
+            {},
+            [["courses"], ["posts", COURSE_OK, 100, 0]],
+            {"hours": 24, "returned_count": 1, "truncated": False},
+        ),
+        (
+            "list-piazza-recent-activity",
+            {"course_ids": [COURSE_CLIENT_ERROR, COURSE_OK], "hours": 1},
+            [
+                ["posts", COURSE_CLIENT_ERROR, 100, 0],
+                ["posts", COURSE_OK, 100, 0],
+            ],
+            {"hours": 1, "returned_count": 1},
+        ),
+        (
+            "search-piazza-all-courses",
+            {
+                "query": " exam ",
+                "course_ids": [COURSE_OK],
+                "max_results_per_course": 1,
+            },
+            [["search", COURSE_OK, "exam"]],
+            {"query": "exam", "returned_count": 1},
+        ),
+        (
+            "get-piazza-posts",
+            {"course_id": COURSE_OK, "post_numbers": [7, 3]},
+            [["post", COURSE_OK, 7], ["post", COURSE_OK, 3]],
+            {"returned_count": 2, "failed": [], "omitted_post_numbers": []},
+        ),
     ],
 )
 def test_tool_call_reaches_service_and_returns_structured_content(
@@ -223,6 +254,28 @@ def test_tool_call_reaches_service_and_returns_structured_content(
         ("search-piazza-posts", {"course_id": COURSE_OK, "query": ""}),
         ("search-piazza-posts", {"course_id": COURSE_OK, "query": "   "}),
         ("search-piazza-posts", {"course_id": COURSE_OK, "query": "x" * 201}),
+        ("list-piazza-recent-activity", {"hours": 0}),
+        ("list-piazza-recent-activity", {"hours": 721}),
+        ("list-piazza-recent-activity", {"max_results": 51}),
+        ("list-piazza-recent-activity", {"course_ids": []}),
+        ("list-piazza-recent-activity", {"course_ids": [COURSE_OK] * 2}),
+        (
+            "list-piazza-recent-activity",
+            {"course_ids": [COURSE_OK, "not-allowlisted"]},
+        ),
+        ("search-piazza-all-courses", {}),
+        ("search-piazza-all-courses", {"query": "   "}),
+        (
+            "search-piazza-all-courses",
+            {"query": "exam", "max_results_per_course": 6},
+        ),
+        ("get-piazza-posts", {"course_id": COURSE_OK, "post_numbers": []}),
+        ("get-piazza-posts", {"course_id": COURSE_OK, "post_numbers": [7, 7]}),
+        ("get-piazza-posts", {"course_id": COURSE_OK, "post_numbers": [7, 0]}),
+        (
+            "get-piazza-posts",
+            {"course_id": COURSE_OK, "post_numbers": list(range(1, 12))},
+        ),
         ("get-upcoming-work", {}),
     ],
 )

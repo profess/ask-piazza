@@ -30,6 +30,8 @@ This project is a Python MCP server. The package source lives under
   process environment still apply, and `FASTMCP_LOG_LEVEL=DEBUG` logs tool
   arguments, so never set it where logs are kept.
 - `src/ask_piazza/mcp_schemas/` owns structured-output schemas.
+- `src/ask_piazza/mcp_prompts/` owns prompt text and the server instructions. It
+  never calls the service.
 - `src/ask_piazza/services/` contains domain and service logic.
 - `src/ask_piazza/models/` contains simple data structures.
 - `src/ask_piazza/config/` owns environment and configuration loading.

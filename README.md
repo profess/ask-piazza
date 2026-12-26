@@ -6,10 +6,6 @@
 courses. It can list courses, browse or search posts, retrieve complete threads,
 and show sanitized post revisions.
 
-It can read only courses you are enrolled in, and you can limit it to fewer.
-The server uses the community-built `piazza-api` package and Piazza's
-unpublished internal endpoints, so it is not an official Piazza integration and
-may stop working if Piazza changes its website.
 
 ## Before You Start
 
@@ -241,6 +237,19 @@ Important behavior:
 - Post history is available only when Piazza includes it in the post response.
   A revision's `sequence` is its position in the current response, not a
   stable Piazza revision ID.
+
+## Prompts
+
+Many MCP clients show these as slash commands:
+
+| Prompt | Arguments | What it does |
+| --- | --- | --- |
+| `catch-up` | `hours`, default 24 | Summarizes what changed in your courses and what you need to do |
+| `exam-prep` | `course`, and `topic`, default "exam" | Collects what a course's Piazza says about an exam or topic |
+| `before-asking` | `course`, `question` | Checks whether your question was already answered |
+
+Prompts only give your assistant instructions. The tools they lead to may open
+posts, which can mark them as read.
 
 ## Safety and Limitations
 

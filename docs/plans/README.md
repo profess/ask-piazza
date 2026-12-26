@@ -12,7 +12,7 @@ and `AGENTS.md` alone.
 | 2 | [post-state](post-state.md) | 1 | Implemented; new filters unconfirmed |
 | 3 | [course-discovery-and-login](course-discovery-and-login.md) | 2 | Implemented; live login unconfirmed |
 | 4 | [cross-course-tools](cross-course-tools.md) | 2, 3 | Implemented |
-| 5 | [guided-prompts](guided-prompts.md) | 4 | Ready to goldfish |
+| 5 | [guided-prompts](guided-prompts.md) | 4 | Implemented |
 | 6 | [public-release](public-release.md) | 1-5 | Ready to goldfish |
 | 7 | Attachments and course resources | 6 | Not specified, see below |
 

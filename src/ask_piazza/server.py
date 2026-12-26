@@ -1,5 +1,9 @@
 from fastmcp import FastMCP
 
+from ask_piazza.mcp_prompts import (
+    SERVER_INSTRUCTIONS,
+    register_piazza_prompts,
+)
 from ask_piazza.mcp_tools import register_piazza_tools
 from ask_piazza.services.piazza import get_piazza_service
 
@@ -7,10 +11,12 @@ from ask_piazza.services.piazza import get_piazza_service
 mcp = FastMCP(
     "ask-piazza",
     version="0.1.0",
+    instructions=SERVER_INSTRUCTIONS,
     strict_input_validation=True,
     mask_error_details=True,
 )
 register_piazza_tools(mcp, lambda: get_piazza_service())
+register_piazza_prompts(mcp)
 
 
 async def main():

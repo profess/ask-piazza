@@ -44,14 +44,18 @@ perform lazy configured composition in the domain factory modules.
 - Never read, print, search, or include the contents of `.env` in command
   output. Discover configuration names from `src/ask_piazza/config/`, tests, or
   the redacted `.env.example`.
+- Never read, print, search, or include the contents of the saved Piazza session
+  file (`get_session_file()` in `src/ask_piazza/config/piazza.py`). Its cookie
+  grants access to the account.
 - Never expose Piazza passwords, cookies, course IDs, post contents, or personal
   names in logs, fixtures, documentation, or prompts.
 - Do not make live Piazza calls during ordinary tests. Use fixtures, fakes, and
   injected clients.
 - Run the live inspection scripts only when the user explicitly authorizes
   access to the configured external service.
-- Preserve Piazza's read-only behavior, configured-course allowlist, request
-  and response bounds, truncation, and untrusted-content warnings.
+- Preserve Piazza's read-only behavior, enrolled-course check, the optional
+  `PIAZZA_COURSES` allowlist, request and response bounds, truncation, and
+  untrusted-content warnings.
 
 ## Coding Workflow
 

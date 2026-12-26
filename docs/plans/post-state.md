@@ -160,6 +160,13 @@ notes: `content_snipet`, `is_new`, `pin`, `no_answer_followup`, `tag_good_prof`,
 `no_answer`, `has_i` and `has_s` are still unconfirmed, as are both new filters.
 `tag_good_prof` appeared on only one summary, so Piazza may omit flags that are off.
 
+A second check the same day read 50 summaries (29 questions) and opened no threads.
+`no_answer` was present on every question, always 0, so `resolved` works for answered
+questions. `has_i` was true on 28 and missing on 1; `has_s` was true on 2 and missing on
+27. Piazza therefore omits these two when they are off, and they show as null. The
+sample had no unanswered question, so `no_answer: 1` and both new filters are still
+unconfirmed.
+
 ### Tests
 
 - Normalizer: `status: "active"` with no flags gives `resolved` null;

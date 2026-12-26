@@ -1,3 +1,5 @@
+from pathlib import Path
+
 import pytest
 
 import ask_piazza.config.piazza as piazza_config_module
@@ -35,11 +37,12 @@ import ask_piazza.server
     assert result.returncode == 0, result.stderr
 
 
-def test_factory_reports_missing_credentials_only_when_requested(monkeypatch):
+def test_factory_reports_bad_configuration_only_when_requested(monkeypatch):
     clear_piazza_config(monkeypatch)
+    monkeypatch.setenv("PIAZZA_EMAIL", "student@example.edu")
     monkeypatch.setattr(piazza_factory, "_piazza_service", None)
 
-    with pytest.raises(RuntimeError, match="Missing PIAZZA_EMAIL"):
+    with pytest.raises(RuntimeError, match="Set both PIAZZA_EMAIL"):
         piazza_factory.get_piazza_service()
 
 
@@ -48,6 +51,7 @@ def test_factory_reuses_one_instance(monkeypatch):
         email="student@example.edu",
         password="private-password",
         courses={"abc123": "CMSC 132"},
+        session_file=Path("unused-session.json"),
     )
     monkeypatch.setattr(piazza_factory, "_piazza_service", None)
     monkeypatch.setattr(piazza_factory, "get_piazza_config", lambda: configured)

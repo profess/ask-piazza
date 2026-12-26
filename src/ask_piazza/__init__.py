@@ -1,4 +1,3 @@
-import asyncio
 import os
 
 
@@ -9,10 +8,11 @@ import os
 os.environ["FASTMCP_ENV_FILE"] = os.devnull
 
 
-def main():
+def main(argv=None):
     """Main entry point for the package."""
-    from . import server
+    from .cli import run
 
-    asyncio.run(server.main())
+    return run(argv)
+
 
 __all__ = ["main"]

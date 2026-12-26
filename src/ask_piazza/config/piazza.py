@@ -1,14 +1,18 @@
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 import json
 import os
+from pathlib import Path
 import re
+import sys
 from types import MappingProxyType
 from typing import Mapping
 
 from .env import load_project_env
 
 
-COURSE_ID_PATTERN = re.compile(r"^[A-Za-z0-9_-]+$")
+COURSE_ID_PATTERN = re.compile(r"[A-Za-z0-9_-]{1,200}")
+REQUEST_TIMEOUT_SECONDS = 10.0
+_IS_WINDOWS = sys.platform == "win32"
 
 
 class PiazzaConfigError(RuntimeError):
@@ -17,12 +21,30 @@ class PiazzaConfigError(RuntimeError):
 
 @dataclass(frozen=True)
 class PiazzaConfig:
-    """Validated credentials and course allowlist for Piazza access."""
+    """Validated settings for Piazza access.
 
-    email: str
-    password: str
-    courses: Mapping[str, str]
-    request_timeout_seconds: float = 10.0
+    ``email`` and ``password`` are both set or both ``None``. ``courses`` is an
+    allowlist, or ``None`` to allow every enrolled course.
+    """
+
+    email: str | None = field(repr=False)
+    password: str | None = field(repr=False)
+    courses: Mapping[str, str] | None
+    session_file: Path
+    request_timeout_seconds: float = REQUEST_TIMEOUT_SECONDS
+
+
+def get_session_file() -> Path:
+    """Return where the login command saves the Piazza session."""
+    load_project_env()
+    explicit = os.environ.get("PIAZZA_SESSION_FILE", "").strip()
+    if explicit:
+        return Path(explicit).expanduser()
+    if _IS_WINDOWS:
+        base = os.environ.get("APPDATA", "").strip() or "~/AppData/Roaming"
+    else:
+        base = os.environ.get("XDG_CONFIG_HOME", "").strip() or "~/.config"
+    return Path(base).expanduser() / "ask-piazza" / "session.json"
 
 
 def get_piazza_config() -> PiazzaConfig:
@@ -33,12 +55,21 @@ def get_piazza_config() -> PiazzaConfig:
     password = os.environ.get("PIAZZA_PASSWORD", "")
     raw_courses = os.environ.get("PIAZZA_COURSES", "").strip()
 
-    if not email:
-        raise PiazzaConfigError("Missing PIAZZA_EMAIL in .env or environment")
-    if not password:
-        raise PiazzaConfigError("Missing PIAZZA_PASSWORD in .env or environment")
-    if not raw_courses:
-        raise PiazzaConfigError("Missing PIAZZA_COURSES in .env or environment")
+    if bool(email) != bool(password.strip()):
+        raise PiazzaConfigError(
+            "Set both PIAZZA_EMAIL and PIAZZA_PASSWORD, or neither"
+        )
+
+    return PiazzaConfig(
+        email=email or None,
+        password=password if email else None,
+        courses=_parse_courses(raw_courses) if raw_courses else None,
+        session_file=get_session_file(),
+    )
+
+
+def _parse_courses(raw_courses: str) -> Mapping[str, str]:
+    """Validate the ``PIAZZA_COURSES`` allowlist."""
 
     def reject_duplicate_ids(pairs):
         result = {}
@@ -82,8 +113,4 @@ def get_piazza_config() -> PiazzaConfig:
             )
         courses[normalized_id] = normalized_name
 
-    return PiazzaConfig(
-        email=email,
-        password=password,
-        courses=MappingProxyType(courses),
-    )
+    return MappingProxyType(courses)

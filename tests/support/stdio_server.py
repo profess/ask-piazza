@@ -128,6 +128,7 @@ def _scripted_service(call_log: Path) -> PiazzaService:
             email="student@example.edu",
             password="not-a-real-password",
             courses=MappingProxyType({course: course for course in courses}),
+            session_file=Path.cwd() / "session.json",
         ),
         RecordingClient(call_log),
         PiazzaNormalizer(),
@@ -141,7 +142,7 @@ def main() -> None:
     if sys.argv[1] == "scripted":
         service = _scripted_service(Path(os.environ[CALL_LOG_VARIABLE]))
         server_module.get_piazza_service = lambda: service
-    ask_piazza.main()
+    ask_piazza.main([])
 
 
 if __name__ == "__main__":

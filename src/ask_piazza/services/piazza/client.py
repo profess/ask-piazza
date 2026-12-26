@@ -1,22 +1,21 @@
 import asyncio
 from collections.abc import Callable
-import json
 from typing import Any, Protocol, TypeVar
 
 from piazza_api import Piazza
-from piazza_api.exceptions import AuthenticationError, NotAuthenticatedError
+from piazza_api.exceptions import (
+    AuthenticationError,
+    NotAuthenticatedError,
+    RequestError,
+)
 from piazza_api.rpc import PiazzaRPC
 import requests
+from requests.cookies import CookieConflictError
 
 from ask_piazza.config import PiazzaConfig
 
-
-class PiazzaClientError(RuntimeError):
-    """Base error for safe Piazza transport failures."""
-
-
-class PiazzaAuthenticationError(PiazzaClientError):
-    """Raised when Piazza credentials or session authentication fail."""
+from .errors import PiazzaAuthenticationError, PiazzaClientError
+from .session import load_session
 
 
 class PiazzaTimeoutError(PiazzaClientError):
@@ -25,6 +24,10 @@ class PiazzaTimeoutError(PiazzaClientError):
 
 class PiazzaResponseError(PiazzaClientError):
     """Raised when Piazza returns an unusable response."""
+
+
+class _SessionExpired(Exception):
+    """Raised inside the client when Piazza no longer accepts the session."""
 
 
 class PiazzaClientProtocol(Protocol):
@@ -67,6 +70,13 @@ class _TimeoutSession(requests.Session):
         return super().request(method, url, **kwargs)
 
 
+def create_rpc(timeout_seconds: float) -> PiazzaRPC:
+    """Return a logged-out Piazza connection whose requests time out."""
+    rpc = PiazzaRPC()
+    rpc.session = _TimeoutSession(timeout_seconds)
+    return rpc
+
+
 T = TypeVar("T")
 
 
@@ -79,8 +89,38 @@ class PiazzaClient:
         self._lock = asyncio.Lock()
 
     async def list_courses(self) -> list[dict[str, Any]]:
-        result = await self._run(lambda piazza: piazza.get_user_classes())
-        return self._require_dict_list(result, "course list")
+        return await self._run(self._load_courses)
+
+    @staticmethod
+    def _load_courses(piazza: Piazza) -> list[dict[str, Any]]:
+        """Read enrolled courses with fields that ``piazza-api`` drops."""
+        status = piazza.get_user_status()
+        if not isinstance(status, dict) or not status.get("id"):
+            raise _SessionExpired
+        networks = status.get("networks")
+        if not isinstance(networks, list):
+            raise PiazzaResponseError("Piazza returned an invalid course list")
+        courses = []
+        for network in networks:
+            if not isinstance(network, dict):
+                continue
+            staff = network.get("prof_hash")
+            courses.append(
+                {
+                    "nid": network.get("id"),
+                    "name": network.get("name"),
+                    "num": network.get("course_number"),
+                    "term": network.get("term"),
+                    "status": network.get("status"),
+                    "folders": network.get("folders"),
+                    "is_ta": (
+                        status["id"] in staff
+                        if isinstance(staff, (dict, list))
+                        else None
+                    ),
+                }
+            )
+        return courses
 
     async def list_posts(
         self,
@@ -159,40 +199,98 @@ class PiazzaClient:
             return await asyncio.to_thread(self._run_sync, operation)
 
     def _run_sync(self, operation: Callable[[Piazza], T]) -> T:
-        for attempt in range(2):
+        """Run one operation, logging in again once if the session expired."""
+        for _ in range(2):
+            if self._piazza is None:
+                self._start_session()
+            # requests' JSON error is also a ValueError and a RequestException,
+            # so the order of these handlers matters.
             try:
-                if self._piazza is None:
-                    self._authenticate()
                 return operation(self._piazza)
-            except (AuthenticationError, NotAuthenticatedError):
-                self._piazza = None
-                if attempt == 1:
-                    raise PiazzaAuthenticationError(
-                        "Unable to authenticate with Piazza"
-                    ) from None
-            except requests.Timeout:
-                raise PiazzaTimeoutError("Piazza request timed out") from None
-            except (json.JSONDecodeError, TypeError, ValueError):
-                self._piazza = None
-                raise PiazzaResponseError(
-                    "Piazza returned an invalid response"
-                ) from None
-            except requests.RequestException:
-                raise PiazzaClientError("Unable to reach Piazza") from None
             except PiazzaClientError:
                 raise
+            except requests.Timeout:
+                raise PiazzaTimeoutError("Piazza request timed out") from None
+            except (
+                _SessionExpired,
+                AuthenticationError,
+                NotAuthenticatedError,
+                CookieConflictError,
+            ):
+                pass
+            except RequestError:
+                self._raise_unless_expired(
+                    PiazzaClientError("Piazza rejected the request")
+                )
+            except ValueError:
+                self._raise_unless_expired(
+                    PiazzaResponseError("Piazza returned an invalid response")
+                )
+            except requests.RequestException:
+                raise PiazzaClientError("Unable to reach Piazza") from None
             except Exception:
                 raise PiazzaClientError("Unable to load Piazza data") from None
+            self._piazza = None
 
-        raise PiazzaAuthenticationError("Unable to authenticate with Piazza")
+        if self.config.email is not None:
+            raise PiazzaAuthenticationError("Unable to authenticate with Piazza")
+        raise PiazzaAuthenticationError(
+            "Your Piazza session expired. Run ask-piazza login in a terminal, "
+            "then try again"
+        )
+
+    def _raise_unless_expired(self, failure: PiazzaClientError) -> None:
+        """Raise ``failure`` if the session works; return if it expired.
+
+        Piazza reports an expired session like any other rejected request, so
+        this asks for the account status to tell them apart.
+        """
+        try:
+            status = self._piazza.get_user_status()
+        except requests.Timeout:
+            raise PiazzaTimeoutError("Piazza request timed out") from None
+        except requests.RequestException as error:
+            if isinstance(error, ValueError):
+                return
+            raise PiazzaClientError("Unable to reach Piazza") from None
+        except Exception:
+            return
+        if isinstance(status, dict) and status.get("id"):
+            raise failure from None
+
+    def _start_session(self) -> None:
+        """Authenticate once; a failure here is never retried."""
+        try:
+            self._authenticate()
+        except PiazzaClientError:
+            raise
+        except requests.Timeout:
+            raise PiazzaTimeoutError("Piazza request timed out") from None
+        except Exception as error:
+            if isinstance(error, requests.RequestException) and not isinstance(
+                error, ValueError
+            ):
+                raise PiazzaClientError("Unable to reach Piazza") from None
+            raise PiazzaAuthenticationError(
+                "Unable to authenticate with Piazza"
+            ) from None
 
     def _authenticate(self) -> None:
-        rpc = PiazzaRPC()
-        rpc.session = _TimeoutSession(self.config.request_timeout_seconds)
-        rpc.user_login(
-            email=self.config.email,
-            password=self.config.password,
-        )
+        rpc = create_rpc(self.config.request_timeout_seconds)
+        if self.config.email is not None:
+            rpc.user_login(
+                email=self.config.email,
+                password=self.config.password,
+            )
+        else:
+            # Read every time, so a new login works without a restart.
+            session_id = load_session(self.config.session_file)
+            if session_id is None:
+                raise PiazzaAuthenticationError(
+                    "Not logged in to Piazza. Run ask-piazza login in a "
+                    "terminal, then try again"
+                )
+            rpc.set_cookies({"session_id": session_id})
         self._piazza = Piazza(piazza_rpc=rpc)
 
     @staticmethod

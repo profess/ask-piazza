@@ -75,8 +75,8 @@ Any other `PiazzaClientError` marks that course failed and continues. If every
 course fails, raise the first error. Error codes: `timeout` for
 `PiazzaTimeoutError`, `invalid_response` for `PiazzaResponseError`, otherwise
 `unavailable`. Never include upstream text. `_cached` already serves stale data for
-any client error, including an authentication failure, when it has a cached copy;
-that course then counts as `ok` and the response as stale.
+client errors other than authentication failures when it has a cached copy; that
+course then counts as `ok` and the response as stale.
 
 ### `list-piazza-recent-activity`
 

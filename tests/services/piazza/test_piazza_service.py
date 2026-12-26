@@ -1,10 +1,16 @@
 import asyncio
+from pathlib import Path
 from types import MappingProxyType
 
 import pytest
 
 from ask_piazza.config import PiazzaConfig
-from ask_piazza.services.piazza import PiazzaClientError, PiazzaNormalizer
+from ask_piazza.services.piazza import (
+    PiazzaAuthenticationError,
+    PiazzaClientError,
+    PiazzaNormalizer,
+    PiazzaValidationError,
+)
 from ask_piazza.services.piazza.service import (
     MAX_PIAZZA_FILTER_FEED_SCAN,
     PiazzaService,
@@ -83,11 +89,15 @@ class FakeClient:
         return self._next(self.filtered_results[filter_name])
 
 
-def make_service(client=None, clock=None):
+ALLOWLIST = MappingProxyType({"abc123": "CMSC 132"})
+
+
+def make_service(client=None, clock=None, courses=ALLOWLIST):
     config = PiazzaConfig(
         email="student@example.edu",
         password="private-password",
-        courses=MappingProxyType({"abc123": "CMSC 132"}),
+        courses=courses,
+        session_file=Path("unused-session.json"),
     )
     client = client or FakeClient()
     return (
@@ -639,3 +649,117 @@ def test_state_reaches_summary_and_thread_output():
     assert thread["instructor_endorsed"] is True
     assert thread["followups"][0]["resolved"] is False
     assert thread["followups"][0]["instructor_endorsed"] is False
+
+
+def enrolled(*courses):
+    client = FakeClient()
+    client.course_results = [list(courses)]
+    return client
+
+
+ACTIVE = {
+    "nid": "active1",
+    "name": "Algorithms",
+    "status": "active",
+    "folders": ["hw1", " spaced ", "", 5, "x" * 101],
+}
+INACTIVE = {"nid": "old1", "num": "CMSC 131", "status": "inactive"}
+UNKNOWN = {"nid": "mystery1"}
+
+
+def test_discovers_enrolled_courses_without_an_allowlist():
+    client = enrolled(
+        UNKNOWN, INACTIVE, ACTIVE, {"nid": "bad/id"}, {"name": "No ID"}
+    )
+    service, _ = make_service(client, courses=None)
+
+    current = asyncio.run(service.list_courses())
+    everything = asyncio.run(service.list_courses(include_inactive=True))
+
+    assert [
+        (course["name"], course["is_active"]) for course in current["courses"]
+    ] == [("Algorithms", True), ("mystery1", None)]
+    assert current["courses"][0]["folders"] == ["hw1", " spaced "]
+    assert current["returned_count"] == 2
+    assert [course["name"] for course in everything["courses"]] == [
+        "Algorithms",
+        "CMSC 131",
+        "mystery1",
+    ]
+    assert everything["returned_count"] == 3
+    assert client.calls == [("courses",)]
+
+
+def test_allowlisted_courses_are_listed_even_when_inactive():
+    client = enrolled({**INACTIVE, "nid": "abc123"}, ACTIVE)
+    service, _ = make_service(client)
+
+    courses = asyncio.run(service.list_courses())["courses"]
+
+    assert [(course["name"], course["is_active"]) for course in courses] == [
+        ("CMSC 132", False)
+    ]
+
+
+@pytest.mark.parametrize(
+    ("allowlist", "include_inactive", "message"),
+    [
+        (ALLOWLIST, False, "No configured Piazza courses"),
+        (None, False, "try include_inactive"),
+        (None, True, "No Piazza courses found"),
+    ],
+)
+def test_empty_course_list_explains_itself(allowlist, include_inactive, message):
+    service, _ = make_service(enrolled(), courses=allowlist)
+
+    with pytest.raises(PiazzaClientError, match=message):
+        asyncio.run(service.list_courses(include_inactive))
+
+
+def test_course_access_is_limited_to_enrolled_courses():
+    client = enrolled(ACTIVE, INACTIVE)
+    client.post_results.append([])
+    service, _ = make_service(client, courses=None)
+
+    asyncio.run(service.list_posts("active1"))
+    asyncio.run(service.list_posts("old1"))
+    with pytest.raises(PiazzaValidationError, match="not one of your"):
+        asyncio.run(service.list_posts("foreign"))
+
+    assert client.calls == [
+        ("courses",),
+        ("posts", "active1", 10, 0),
+        ("posts", "old1", 10, 0),
+    ]
+
+
+@pytest.mark.parametrize(
+    ("course_id", "limit", "message"),
+    [
+        ("active1", 26, "limit"),
+        ("foreign", 26, "limit"),
+        ("bad/id", 10, "not a valid course ID"),
+        ("active1\n", 10, "not a valid course ID"),
+        ("x" * 201, 10, "not a valid course ID"),
+    ],
+)
+def test_bad_input_never_loads_the_course_list(course_id, limit, message):
+    client = enrolled(ACTIVE)
+    service, _ = make_service(client, courses=None)
+
+    with pytest.raises(PiazzaValidationError, match=message):
+        asyncio.run(service.list_posts(course_id, limit))
+
+    assert client.calls == []
+
+
+def test_login_problem_is_not_hidden_behind_stale_data():
+    clock = FakeClock()
+    client = FakeClient()
+    client.post_results.append(PiazzaAuthenticationError("Log in again"))
+    service, _ = make_service(client, clock)
+
+    asyncio.run(service.list_posts("abc123"))
+    clock.advance(61)
+    with pytest.raises(PiazzaAuthenticationError, match="Log in again"):
+        asyncio.run(service.list_posts("abc123"))

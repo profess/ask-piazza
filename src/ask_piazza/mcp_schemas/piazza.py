@@ -1,5 +1,7 @@
 from ask_piazza.models.piazza import (
     MAX_PIAZZA_BODY_LENGTH,
+    MAX_PIAZZA_COURSE_FOLDERS,
+    MAX_PIAZZA_FOLDER_LENGTH,
     MAX_PIAZZA_FOLLOWUPS,
     MAX_PIAZZA_MESSAGE_LENGTH,
     MAX_PIAZZA_HISTORY_SCAN,
@@ -76,8 +78,26 @@ _COURSE_SCHEMA = {
         "course_number": _NULLABLE_TEXT,
         "term": _NULLABLE_TEXT,
         "is_ta": _NULLABLE_BOOLEAN,
+        "is_active": _NULLABLE_BOOLEAN,
+        "folders": {
+            "type": "array",
+            "items": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": MAX_PIAZZA_FOLDER_LENGTH,
+            },
+            "maxItems": MAX_PIAZZA_COURSE_FOLDERS,
+        },
     },
-    "required": ["course_id", "name", "course_number", "term", "is_ta"],
+    "required": [
+        "course_id",
+        "name",
+        "course_number",
+        "term",
+        "is_ta",
+        "is_active",
+        "folders",
+    ],
     "additionalProperties": False,
 }
 

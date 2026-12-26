@@ -11,3 +11,4 @@ def isolate_from_checkout_credentials(monkeypatch, tmp_path: Path):
     monkeypatch.setattr(config_env, "PROJECT_ENV_PATH", tmp_path / "absent.env")
     for name in ("PIAZZA_EMAIL", "PIAZZA_PASSWORD", "PIAZZA_COURSES"):
         monkeypatch.delenv(name, raising=False)
+    monkeypatch.setenv("PIAZZA_SESSION_FILE", str(tmp_path / "session.json"))

@@ -9,8 +9,8 @@ and `AGENTS.md` alone.
 | # | Spec | Depends on | Status |
 | --- | --- | --- | --- |
 | 1 | [content-fidelity](content-fidelity.md) | nothing | Implemented |
-| 2 | [post-state](post-state.md) | 1 | Implemented; answer flags and new filters unconfirmed |
-| 3 | [course-discovery-and-login](course-discovery-and-login.md) | 2 | Ready to goldfish |
+| 2 | [post-state](post-state.md) | 1 | Implemented; new filters unconfirmed |
+| 3 | [course-discovery-and-login](course-discovery-and-login.md) | 2 | Implemented; live login unconfirmed |
 | 4 | [cross-course-tools](cross-course-tools.md) | 2, 3 | Ready to goldfish |
 | 5 | [guided-prompts](guided-prompts.md) | 4 | Ready to goldfish |
 | 6 | [public-release](public-release.md) | 1-5 | Ready to goldfish |
@@ -45,7 +45,8 @@ branch from `main`.
 - **Existing tool names, inputs and output fields stay.** Specs may add fields,
   enum values and tools. Output schemas use `additionalProperties: false`, so
   every added field must also be added to its schema and to `required`.
-- **Allowlist is optional after spec 3.** Until then `PIAZZA_COURSES` is required.
+- **The allowlist is optional.** Without `PIAZZA_COURSES`, every enrolled course is
+  allowed.
 - **Upstream field names are second-hand.** Piazza has no public API. Names in
   these specs come from `piazza-api` 0.16 and from the MIT-licensed
   `jadenpxrk/mcp-piazza`. Code must tolerate any of them being absent.

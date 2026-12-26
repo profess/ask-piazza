@@ -175,6 +175,7 @@ def test_tool_call_reaches_service_and_returns_structured_content(
 @pytest.mark.parametrize(
     ("tool_name", "arguments"),
     [
+        ("list-piazza-courses", {"include_inactive": "yes"}),
         ("list-piazza-posts", {}),
         ("list-piazza-posts", {"course_id": COURSE_OK, "evil": 1}),
         ("list-piazza-posts", {"course_id": COURSE_OK, "limit": 26}),
@@ -258,15 +259,17 @@ def test_expected_failures_tell_the_client_what_went_wrong(
     assert message in tool_result_text(result)
 
 
-def test_missing_configuration_is_reported_to_the_client(tmp_path):
+def test_missing_login_is_reported_to_the_client(tmp_path):
     server = StdioServerSession("unconfigured", tmp_path)
     try:
+        tools = server.request("tools/list", {})["tools"]
         result, _ = server.call_tool("list-piazza-courses", {})
     finally:
         server.close()
 
     assert result["isError"] is True
-    assert "Missing PIAZZA_EMAIL" in tool_result_text(result)
+    assert {tool["name"] for tool in tools} == set(CATALOG)
+    assert "Run ask-piazza login" in tool_result_text(result)
 
 
 def test_unexpected_failure_does_not_leak_to_client_or_logs(own_session):

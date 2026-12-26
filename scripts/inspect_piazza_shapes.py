@@ -15,8 +15,13 @@ from ask_piazza.services.piazza import (
 async def inspect_piazza() -> dict[str, object]:
     """Load a small sample without printing course or post values."""
     config = get_piazza_config()
-    course_id = next(iter(config.courses))
     client = PiazzaClient(config)
+    course_ids = list(config.courses or ()) or [
+        course["nid"] for course in await client.list_courses()
+    ]
+    if not course_ids:
+        raise PiazzaClientError("No Piazza courses found")
+    course_id = course_ids[0]
     summaries = await client.list_posts(course_id, limit=5, offset=0)
 
     thread = None

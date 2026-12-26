@@ -1,17 +1,28 @@
 import asyncio
+from pathlib import Path
 import json
 from types import MappingProxyType, SimpleNamespace
 
-from piazza_api.exceptions import NotAuthenticatedError
+from piazza_api.exceptions import (
+    AuthenticationError,
+    NotAuthenticatedError,
+    RequestError,
+)
 import pytest
+import requests
+from requests.cookies import CookieConflictError
 
 from ask_piazza.config import PiazzaConfig
+import ask_piazza.services.piazza.client as client_module
 from ask_piazza.services.piazza.client import (
-    PiazzaClient,
     PiazzaAuthenticationError,
+    PiazzaClient,
+    PiazzaClientError,
     PiazzaResponseError,
+    PiazzaTimeoutError,
 )
-from tests.support import assert_sensitive_value_absent
+from ask_piazza.services.piazza.session import save_session
+from tests.support import LEAK_SENTINEL, assert_sensitive_value_absent
 
 
 def config():
@@ -19,6 +30,7 @@ def config():
         email="student@example.edu",
         password="private-password",
         courses=MappingProxyType({"abc123": "CMSC 132"}),
+        session_file=Path("unused-session.json"),
     )
 
 
@@ -62,8 +74,8 @@ class FakePiazza:
         self.fake_network = FakeNetwork()
         self._rpc_api = rpc
 
-    def get_user_classes(self):
-        return [{"nid": "abc123"}]
+    def get_user_status(self):
+        return {"id": "me", "networks": [{"id": "abc123"}]}
 
     def network(self, course_id):
         assert course_id == "abc123"
@@ -74,7 +86,8 @@ def test_client_adapts_supported_read_operations_without_live_requests():
     client = PiazzaClient(config())
     client._piazza = FakePiazza()
 
-    assert asyncio.run(client.list_courses()) == [{"nid": "abc123"}]
+    courses = asyncio.run(client.list_courses())
+    assert [course["nid"] for course in courses] == ["abc123"]
     assert asyncio.run(client.list_posts("abc123", 10, 0)) == [{"id": 1}]
     assert asyncio.run(client.get_post("abc123", 7))["nr"] == 7
     assert asyncio.run(client.search_posts("abc123", "exam")) == [{"id": 2}]
@@ -143,47 +156,6 @@ def test_client_rejects_malformed_filtered_feed_shape():
         asyncio.run(client.list_filtered_posts("abc123", "following", None))
 
 
-def test_client_reauthenticates_once_after_recognized_session_failure(
-    monkeypatch,
-):
-    class ExpiredPiazza:
-        def get_user_classes(self):
-            raise NotAuthenticatedError("expired")
-
-    client = PiazzaClient(config())
-    client._piazza = ExpiredPiazza()
-    authentications = []
-
-    def authenticate():
-        authentications.append(True)
-        client._piazza = FakePiazza()
-
-    monkeypatch.setattr(client, "_authenticate", authenticate)
-
-    assert asyncio.run(client.list_courses()) == [{"nid": "abc123"}]
-    assert len(authentications) == 1
-
-
-def test_client_limits_failed_authentication_to_two_attempts(monkeypatch):
-    client = PiazzaClient(config())
-    attempts = []
-
-    def fail_authentication():
-        attempts.append(True)
-        raise NotAuthenticatedError("private upstream detail")
-
-    monkeypatch.setattr(client, "_authenticate", fail_authentication)
-
-    with pytest.raises(
-        PiazzaAuthenticationError,
-        match="Unable to authenticate with Piazza",
-    ) as error:
-        asyncio.run(client.list_courses())
-
-    assert len(attempts) == 2
-    assert_sensitive_value_absent(error.value, "private upstream detail")
-
-
 def test_client_rejects_malformed_feed_shape():
     class InvalidNetwork(FakeNetwork):
         def get_feed(self, limit, offset):
@@ -198,21 +170,6 @@ def test_client_rejects_malformed_feed_shape():
 
     with pytest.raises(PiazzaResponseError, match="invalid Piazza feed"):
         asyncio.run(client.list_posts("abc123", 10, 0))
-
-
-
-def test_client_discards_session_after_invalid_json():
-    class InvalidJsonPiazza:
-        def get_user_classes(self):
-            raise json.JSONDecodeError("invalid", "", 0)
-
-    client = PiazzaClient(config())
-    client._piazza = InvalidJsonPiazza()
-
-    with pytest.raises(PiazzaResponseError, match="invalid response"):
-        asyncio.run(client.list_courses())
-
-    assert client._piazza is None
 
 
 @pytest.mark.parametrize("filter_name", ["unread", "unanswered"])
@@ -245,3 +202,251 @@ def test_client_hides_upstream_text_when_a_filter_is_rejected(wrap):
         asyncio.run(client.list_filtered_posts("abc123", "unread", None))
 
     assert_sensitive_value_absent(error.value, sentinel)
+
+
+def test_client_keeps_course_fields_the_library_drops():
+    class StatusPiazza(FakePiazza):
+        def get_user_status(self):
+            return {
+                "id": "me",
+                "networks": [
+                    {
+                        "id": "abc123",
+                        "name": "Object-Oriented Programming II",
+                        "course_number": "CMSC 132",
+                        "term": "Fall 2026",
+                        "status": "active",
+                        "folders": ["exam"],
+                        "prof_hash": {"me": {}},
+                    },
+                    {"id": "xyz789", "prof_hash": ["someone"]},
+                    {"id": "no-staff"},
+                    "malformed",
+                ],
+            }
+
+    client = PiazzaClient(config())
+    client._piazza = StatusPiazza()
+
+    courses = asyncio.run(client.list_courses())
+
+    assert courses[0] == {
+        "nid": "abc123",
+        "name": "Object-Oriented Programming II",
+        "num": "CMSC 132",
+        "term": "Fall 2026",
+        "status": "active",
+        "folders": ["exam"],
+        "is_ta": True,
+    }
+    assert [course["is_ta"] for course in courses] == [True, False, None]
+
+
+class ScriptedRPC:
+    """Stand in for one logged-in connection; a script entry may be raised."""
+
+    def __init__(self, world):
+        self.world = world
+        self.cookies = None
+
+    def user_login(self, email, password):
+        self.world.logins.append((email, password))
+        self._play(self.world.login_script)
+
+    def set_cookies(self, cookies):
+        self.cookies = cookies
+        self.world.logins.append(cookies)
+
+    @staticmethod
+    def _play(script, default=None):
+        result = script.pop(0) if script else default
+        if isinstance(result, Exception):
+            raise result
+        return result
+
+
+class ScriptedPiazza:
+    def __init__(self, piazza_rpc):
+        self.rpc = piazza_rpc
+        self.world = piazza_rpc.world
+
+    def get_user_status(self):
+        self.world.probes += 1
+        return self.rpc._play(self.world.status_script, {"id": "me"})
+
+    def network(self, course_id):
+        return self
+
+    def get_post(self, post_number):
+        self.world.requests += 1
+        return self.rpc._play(self.world.request_script, {"nr": post_number})
+
+
+@pytest.fixture
+def world(monkeypatch):
+    """Record every login and request, and script how Piazza responds."""
+    scripted = SimpleNamespace(
+        logins=[],
+        login_script=[],
+        status_script=[],
+        request_script=[],
+        probes=0,
+        requests=0,
+    )
+    monkeypatch.setattr(
+        client_module, "create_rpc", lambda timeout: ScriptedRPC(scripted)
+    )
+    monkeypatch.setattr(client_module, "Piazza", ScriptedPiazza)
+    return scripted
+
+
+def session_client(tmp_path, session_id="saved-session"):
+    path = tmp_path / "session.json"
+    if session_id is not None:
+        save_session(path, session_id)
+    return PiazzaClient(
+        PiazzaConfig(email=None, password=None, courses=None, session_file=path)
+    )
+
+
+EXPIRED = [
+    NotAuthenticatedError(LEAK_SENTINEL),
+    AuthenticationError(LEAK_SENTINEL),
+    CookieConflictError(LEAK_SENTINEL),
+]
+UNREACHABLE = requests.ConnectionError(LEAK_SENTINEL)
+BAD_JSON = requests.exceptions.JSONDecodeError(LEAK_SENTINEL, "", 0)
+REJECTED = RequestError(LEAK_SENTINEL)
+
+
+@pytest.mark.parametrize("failure", EXPIRED)
+def test_expired_session_is_renewed_once_without_a_probe(world, failure):
+    world.request_script = [failure]
+
+    post = asyncio.run(PiazzaClient(config()).get_post("abc123", 7))
+
+    assert post == {"nr": 7}
+    assert world.logins == [("student@example.edu", "private-password")] * 2
+    assert (world.requests, world.probes) == (2, 0)
+
+
+@pytest.mark.parametrize("failure", [REJECTED, BAD_JSON, ValueError("bad")])
+@pytest.mark.parametrize("status", [REJECTED, BAD_JSON, {}, None])
+def test_ambiguous_failure_renews_the_session_if_the_probe_fails(
+    world, failure, status
+):
+    world.request_script = [failure]
+    world.status_script = [status]
+
+    # ``None`` would mean the default status, so script it as a non-dictionary.
+    if status is None:
+        world.status_script = ["not a status"]
+    post = asyncio.run(PiazzaClient(config()).get_post("abc123", 7))
+
+    assert post == {"nr": 7}
+    assert (len(world.logins), world.requests, world.probes) == (2, 2, 1)
+
+
+@pytest.mark.parametrize(
+    ("failure", "status", "error_type", "message", "probes"),
+    [
+        (REJECTED, {"id": "me"}, PiazzaClientError, "rejected the request", 1),
+        (BAD_JSON, {"id": "me"}, PiazzaResponseError, "invalid response", 1),
+        (REJECTED, UNREACHABLE, PiazzaClientError, "Unable to reach", 1),
+        (REJECTED, requests.Timeout(), PiazzaTimeoutError, "timed out", 1),
+        (UNREACHABLE, None, PiazzaClientError, "Unable to reach", 0),
+        (
+            requests.ConnectTimeout(LEAK_SENTINEL),
+            None,
+            PiazzaTimeoutError,
+            "timed out",
+            0,
+        ),
+        (KeyError(LEAK_SENTINEL), None, PiazzaClientError, "Unable to load", 0),
+    ],
+)
+def test_other_request_failures_are_reported_without_a_retry(
+    world, failure, status, error_type, message, probes
+):
+    world.request_script = [failure]
+    world.status_script = [status] if status is not None else []
+
+    with pytest.raises(error_type, match=message) as error:
+        asyncio.run(PiazzaClient(config()).get_post("abc123", 7))
+
+    assert type(error.value) is error_type
+    assert (len(world.logins), world.requests, world.probes) == (1, 1, probes)
+    assert_sensitive_value_absent(error.value, LEAK_SENTINEL)
+
+
+@pytest.mark.parametrize(
+    ("failure", "error_type", "message"),
+    [
+        (AuthenticationError(LEAK_SENTINEL), PiazzaAuthenticationError, "authenticate"),
+        (REJECTED, PiazzaAuthenticationError, "authenticate"),
+        (BAD_JSON, PiazzaAuthenticationError, "authenticate"),
+        (IndexError(LEAK_SENTINEL), PiazzaAuthenticationError, "authenticate"),
+        (UNREACHABLE, PiazzaClientError, "Unable to reach"),
+        (requests.ReadTimeout(LEAK_SENTINEL), PiazzaTimeoutError, "timed out"),
+    ],
+)
+def test_failed_login_is_sent_only_once(world, failure, error_type, message):
+    world.login_script = [failure]
+
+    with pytest.raises(error_type, match=message) as error:
+        asyncio.run(PiazzaClient(config()).get_post("abc123", 7))
+
+    assert type(error.value) is error_type
+    assert (len(world.logins), world.requests, world.probes) == (1, 0, 0)
+    assert_sensitive_value_absent(error.value, LEAK_SENTINEL)
+
+
+def test_password_login_that_keeps_expiring_stops_after_two_attempts(world):
+    world.request_script = [NotAuthenticatedError(), NotAuthenticatedError()]
+
+    with pytest.raises(PiazzaAuthenticationError, match="Unable to authenticate"):
+        asyncio.run(PiazzaClient(config()).get_post("abc123", 7))
+
+    assert (len(world.logins), world.requests) == (2, 2)
+
+
+def test_saved_session_that_keeps_expiring_says_how_to_log_in(world, tmp_path):
+    world.request_script = [NotAuthenticatedError(), NotAuthenticatedError()]
+
+    with pytest.raises(PiazzaAuthenticationError, match="ask-piazza login"):
+        asyncio.run(session_client(tmp_path).get_post("abc123", 7))
+
+    assert world.logins == [{"session_id": "saved-session"}] * 2
+
+
+def test_new_login_is_picked_up_without_a_restart(world, tmp_path):
+    client = session_client(tmp_path, session_id=None)
+
+    with pytest.raises(PiazzaAuthenticationError, match="Not logged in"):
+        asyncio.run(client.get_post("abc123", 7))
+    save_session(tmp_path / "session.json", "first")
+    asyncio.run(client.get_post("abc123", 7))
+    save_session(tmp_path / "session.json", "second")
+    world.request_script = [NotAuthenticatedError()]
+    asyncio.run(client.get_post("abc123", 7))
+
+    assert world.logins == [{"session_id": "first"}, {"session_id": "second"}]
+
+
+@pytest.mark.parametrize("status", ["not a status", {}, {"networks": []}])
+def test_course_list_treats_an_anonymous_status_as_expired(world, status):
+    world.status_script = [status, {"id": "me", "networks": [{"id": "abc123"}]}]
+
+    courses = asyncio.run(PiazzaClient(config()).list_courses())
+
+    assert [course["nid"] for course in courses] == ["abc123"]
+    assert len(world.logins) == 2
+
+
+def test_course_list_rejects_a_status_without_networks(world):
+    world.status_script = [{"id": "me"}]
+
+    with pytest.raises(PiazzaResponseError, match="invalid course list"):
+        asyncio.run(PiazzaClient(config()).list_courses())
+
+    assert len(world.logins) == 1

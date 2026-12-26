@@ -1,6 +1,7 @@
 import pytest
 
 import ask_piazza.config.piazza as piazza_config_module
+from tests.support import assert_sensitive_value_absent
 
 
 PIAZZA_ENV_VARS = ("PIAZZA_EMAIL", "PIAZZA_PASSWORD", "PIAZZA_COURSES")
@@ -35,21 +36,66 @@ def test_piazza_config_loads_credentials_and_course_allowlist(monkeypatch):
     }
 
 
-@pytest.mark.parametrize(
-    ("missing", "message"),
-    [
-        ("PIAZZA_EMAIL", "Missing PIAZZA_EMAIL"),
-        ("PIAZZA_PASSWORD", "Missing PIAZZA_PASSWORD"),
-        ("PIAZZA_COURSES", "Missing PIAZZA_COURSES"),
-    ],
-)
-def test_piazza_config_requires_every_value(monkeypatch, missing, message):
+def test_piazza_config_needs_no_settings(monkeypatch):
+    isolate_config(monkeypatch)
+    monkeypatch.setenv("PIAZZA_COURSES", "  ")
+
+    config = piazza_config_module.get_piazza_config()
+
+    assert (config.email, config.password, config.courses) == (None, None, None)
+
+
+@pytest.mark.parametrize("missing", ["PIAZZA_EMAIL", "PIAZZA_PASSWORD"])
+def test_piazza_config_rejects_half_a_login(monkeypatch, missing):
     isolate_config(monkeypatch)
     configure(monkeypatch)
-    monkeypatch.delenv(missing)
+    monkeypatch.setenv(missing, " ")
 
-    with pytest.raises(RuntimeError, match=message):
+    with pytest.raises(RuntimeError, match="Set both") as error:
         piazza_config_module.get_piazza_config()
+
+    assert_sensitive_value_absent(error.value, "private-password")
+
+
+def test_piazza_config_repr_hides_the_login(monkeypatch):
+    isolate_config(monkeypatch)
+    configure(monkeypatch)
+
+    config = piazza_config_module.get_piazza_config()
+
+    assert_sensitive_value_absent(config, "private-password")
+    assert_sensitive_value_absent(config, "student@example.edu")
+
+
+@pytest.mark.parametrize(
+    ("windows", "environment", "expected"),
+    [
+        (False, {"PIAZZA_SESSION_FILE": "~/s.json"}, "home/s.json"),
+        (True, {"PIAZZA_SESSION_FILE": "~/s.json"}, "home/s.json"),
+        (False, {}, "home/.config/ask-piazza/session.json"),
+        (False, {"XDG_CONFIG_HOME": " "}, "home/.config/ask-piazza/session.json"),
+        (False, {"XDG_CONFIG_HOME": "~/xdg"}, "home/xdg/ask-piazza/session.json"),
+        (True, {"APPDATA": "~/app"}, "home/app/ask-piazza/session.json"),
+        (True, {}, "home/AppData/Roaming/ask-piazza/session.json"),
+    ],
+)
+def test_session_file_location(
+    monkeypatch, tmp_path, windows, environment, expected
+):
+    isolate_config(monkeypatch)
+    for name in ("PIAZZA_SESSION_FILE", "XDG_CONFIG_HOME", "APPDATA"):
+        monkeypatch.delenv(name, raising=False)
+    for name in ("HOME", "USERPROFILE"):
+        monkeypatch.setenv(name, str(tmp_path / "home"))
+    for name, value in environment.items():
+        monkeypatch.setenv(name, value)
+    monkeypatch.setattr(piazza_config_module, "_IS_WINDOWS", windows)
+
+    assert piazza_config_module.get_session_file() == tmp_path / expected
+    assert (
+        piazza_config_module.get_piazza_config().session_file
+        == tmp_path / expected
+    )
 
 
 @pytest.mark.parametrize(

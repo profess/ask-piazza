@@ -63,6 +63,7 @@ def run_python_in_clean_process(
     clean_environment = {
         "PYTHONDONTWRITEBYTECODE": "1",
         "PYTHONPATH": str(source_root),
+        "PIAZZA_SESSION_FILE": str(cwd / "session.json"),
     }
     if environment is not None:
         clean_environment.update(environment)
@@ -98,6 +99,7 @@ class StdioServerSession:
                 CALL_LOG_VARIABLE: str(self.call_log),
                 "PYTHONDONTWRITEBYTECODE": "1",
                 "PYTHONIOENCODING": "utf-8",
+                "PIAZZA_SESSION_FILE": str(cwd / "session.json"),
                 "PYTHONPATH": os.pathsep.join(
                     (str(_PROJECT_ROOT / "src"), str(_PROJECT_ROOT))
                 ),

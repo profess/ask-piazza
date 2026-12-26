@@ -5,7 +5,7 @@ from datetime import datetime, timezone
 import time
 from typing import Any
 
-from ask_piazza.config import PiazzaConfig
+from ask_piazza.config import COURSE_ID_PATTERN, PiazzaConfig
 from ask_piazza.models.piazza import (
     MAX_PIAZZA_REVISIONS,
     PiazzaMessage,
@@ -15,7 +15,8 @@ from ask_piazza.models.piazza import (
     PiazzaThread,
 )
 
-from .client import PiazzaClientError, PiazzaClientProtocol
+from .client import PiazzaClientProtocol
+from .errors import PiazzaAuthenticationError, PiazzaClientError
 from .normalizer import PiazzaNormalizationError, PiazzaNormalizer
 
 
@@ -56,31 +57,58 @@ class PiazzaService:
         self.monotonic_provider = monotonic_provider or time.monotonic
         self._cache: dict[str, tuple[float, dict[str, Any]]] = {}
 
-    async def list_courses(self) -> dict[str, Any]:
+    async def list_courses(
+        self,
+        include_inactive: bool = False,
+    ) -> dict[str, Any]:
+        if type(include_inactive) is not bool:
+            raise PiazzaValidationError("include_inactive must be true or false")
+        directory = await self._course_directory()
+        courses = directory["courses"]
+        if self.config.courses is None and not include_inactive:
+            courses = [
+                course for course in courses if course["is_active"] is not False
+            ]
+        if not courses:
+            if self.config.courses is not None:
+                message = "No configured Piazza courses are accessible"
+            elif include_inactive:
+                message = "No Piazza courses found"
+            else:
+                message = (
+                    "No active Piazza courses found; try include_inactive"
+                )
+            raise PiazzaClientError(message)
+        return {
+            **directory,
+            "courses": courses,
+            "returned_count": len(courses),
+        }
+
+    async def _course_directory(self) -> dict[str, Any]:
+        """Return every course the user may read, which may be none."""
+        allowlist = self.config.courses
+
         async def load() -> dict[str, Any]:
-            raw_courses = await self.client.list_courses()
             courses = []
-            for raw in raw_courses:
+            for raw in await self.client.list_courses():
                 course_id = raw.get("nid")
-                if (
-                    not isinstance(course_id, str)
-                    or course_id not in self.config.courses
+                if not isinstance(course_id, str) or (
+                    allowlist is not None and course_id not in allowlist
                 ):
                     continue
                 try:
                     course = self.normalizer.normalize_course(
                         raw,
-                        self.config.courses[course_id],
+                        allowlist[course_id] if allowlist is not None else None,
                     )
                 except PiazzaNormalizationError:
                     continue
-                courses.append(asdict(course))
-            courses.sort(key=lambda course: course["name"].casefold())
-            if not courses:
-                raise PiazzaClientError(
-                    "No configured Piazza courses are accessible"
+                courses.append(
+                    {**asdict(course), "folders": list(course.folders)}
                 )
-            return self._response(courses=courses, returned_count=len(courses))
+            courses.sort(key=lambda course: course["name"].casefold())
+            return self._response(courses=courses)
 
         return await self._cached("courses", load)
 
@@ -90,9 +118,9 @@ class PiazzaService:
         limit: int = 10,
         offset: int = 0,
     ) -> dict[str, Any]:
-        self._validate_course(course_id)
         self._validate_integer(limit, "limit", 1, 25)
         self._validate_integer(offset, "offset", 0, 500)
+        await self._require_course(course_id)
 
         async def load() -> dict[str, Any]:
             raw_posts = await self.client.list_posts(course_id, limit, offset)
@@ -112,8 +140,8 @@ class PiazzaService:
         course_id: str,
         post_number: int,
     ) -> dict[str, Any]:
-        self._validate_course(course_id)
         self._validate_integer(post_number, "post_number", 1, 1_000_000_000)
+        await self._require_course(course_id)
 
         async def load() -> dict[str, Any]:
             raw_post = await self.client.get_post(course_id, post_number)
@@ -133,7 +161,6 @@ class PiazzaService:
         post_number: int,
         max_revisions: int = 10,
     ) -> dict[str, Any]:
-        self._validate_course(course_id)
         self._validate_integer(post_number, "post_number", 1, 1_000_000_000)
         self._validate_integer(
             max_revisions,
@@ -141,6 +168,7 @@ class PiazzaService:
             1,
             MAX_PIAZZA_REVISIONS,
         )
+        await self._require_course(course_id)
 
         async def load() -> dict[str, Any]:
             raw_post = await self.client.get_post(course_id, post_number)
@@ -166,7 +194,6 @@ class PiazzaService:
         query: str,
         max_results: int = 10,
     ) -> dict[str, Any]:
-        self._validate_course(course_id)
         if not isinstance(query, str):
             raise PiazzaValidationError("query must be a string")
         normalized_query = query.strip()
@@ -175,6 +202,7 @@ class PiazzaService:
         if len(normalized_query) > 200:
             raise PiazzaValidationError("query cannot exceed 200 characters")
         self._validate_integer(max_results, "max_results", 1, 25)
+        await self._require_course(course_id)
 
         async def load() -> dict[str, Any]:
             raw_posts = await self.client.search_posts(course_id, normalized_query)
@@ -205,13 +233,13 @@ class PiazzaService:
         folder_name: str | None = None,
         max_results: int = 10,
     ) -> dict[str, Any]:
-        self._validate_course(course_id)
         canonical_filters = self._validate_filters(filters)
         self._validate_integer(max_results, "max_results", 1, 25)
         normalized_folder = self._validate_filter_folder(
             canonical_filters,
             folder_name,
         )
+        await self._require_course(course_id)
 
         async def load() -> dict[str, Any]:
             feed_maps: list[dict[int, PiazzaPostSummary]] = []
@@ -285,6 +313,9 @@ class PiazzaService:
             return deepcopy(cached[1])
         try:
             result = await loader()
+        except PiazzaAuthenticationError:
+            # Never hidden behind stale data, because the user has to act.
+            raise
         except PiazzaClientError:
             if cached is None:
                 raise
@@ -313,11 +344,25 @@ class PiazzaService:
             posts.append(self._serialize_summary(summary))
         return posts, skipped
 
-    def _validate_course(self, course_id: str) -> None:
-        if not isinstance(course_id, str):
-            raise PiazzaValidationError("course_id must be a string")
-        if course_id not in self.config.courses:
-            raise PiazzaValidationError("course_id is not a configured Piazza course")
+    async def _require_course(self, course_id: str) -> None:
+        """Reject courses the user may not read; validate other input first."""
+        if not isinstance(course_id, str) or not COURSE_ID_PATTERN.fullmatch(
+            course_id
+        ):
+            raise PiazzaValidationError("course_id is not a valid course ID")
+        if self.config.courses is not None:
+            if course_id not in self.config.courses:
+                raise PiazzaValidationError(
+                    "course_id is not a configured Piazza course"
+                )
+            return
+        directory = await self._course_directory()
+        if all(
+            course["course_id"] != course_id for course in directory["courses"]
+        ):
+            raise PiazzaValidationError(
+                "course_id is not one of your Piazza courses"
+            )
 
     @staticmethod
     def _validate_filters(filters: object) -> tuple[str, ...]:

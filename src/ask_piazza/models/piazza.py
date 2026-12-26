@@ -21,6 +21,8 @@ MAX_PIAZZA_NESTING_DEPTH = 3
 MAX_PIAZZA_MESSAGE_COUNT = 50
 MAX_PIAZZA_MESSAGES_TOTAL_LENGTH = 75_000
 MAX_PIAZZA_REVISIONS = 20
+MAX_PIAZZA_COURSE_FOLDERS = 200
+MAX_PIAZZA_FOLDER_LENGTH = 100
 MAX_PIAZZA_STATE_COUNT = 1_000_000
 MAX_PIAZZA_HISTORY_SCAN = 100
 MAX_PIAZZA_REVISION_BODY_LENGTH = 10_000
@@ -34,6 +36,8 @@ class PiazzaCourse:
     course_number: str | None = None
     term: str | None = None
     is_ta: bool | None = None
+    is_active: bool | None = None
+    folders: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)

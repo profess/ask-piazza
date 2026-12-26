@@ -2,8 +2,11 @@ from dataclasses import replace
 from datetime import datetime
 from typing import Any
 
+from ask_piazza.config import COURSE_ID_PATTERN
 from ask_piazza.models.piazza import (
     MAX_PIAZZA_BODY_LENGTH,
+    MAX_PIAZZA_COURSE_FOLDERS,
+    MAX_PIAZZA_FOLDER_LENGTH,
     MAX_PIAZZA_FOLLOWUPS,
     MAX_PIAZZA_HISTORY_SCAN,
     MAX_PIAZZA_MESSAGE_LENGTH,
@@ -41,18 +44,48 @@ class PiazzaNormalizer:
     def normalize_course(
         self,
         raw: dict[str, Any],
-        configured_name: str,
+        configured_name: str | None,
     ) -> PiazzaCourse:
-        course_id = self._optional_text(raw.get("nid"), 200)
-        if course_id is None:
-            raise PiazzaNormalizationError("Piazza course has no ID")
+        course_id = raw.get("nid")
+        if not isinstance(course_id, str) or not COURSE_ID_PATTERN.fullmatch(
+            course_id
+        ):
+            raise PiazzaNormalizationError("Piazza course has no usable ID")
+        course_number = self._optional_text(raw.get("num"), 200)
         return PiazzaCourse(
             course_id=course_id,
-            name=configured_name,
-            course_number=self._optional_text(raw.get("num"), 200),
+            name=(
+                configured_name
+                or self._optional_text(raw.get("name"), 200)
+                or course_number
+                or course_id
+            ),
+            course_number=course_number,
             term=self._optional_text(raw.get("term"), 200),
             is_ta=raw.get("is_ta") if isinstance(raw.get("is_ta"), bool) else None,
+            is_active=self._active(raw.get("status")),
+            folders=self._course_folders(raw.get("folders")),
         )
+
+    @staticmethod
+    def _active(status: Any) -> bool | None:
+        if not isinstance(status, str) or not status.strip():
+            return None
+        return status == "active"
+
+    @staticmethod
+    def _course_folders(folders: Any) -> tuple[str, ...]:
+        """Keep exact names; a shortened one would not work as a filter."""
+        if not isinstance(folders, list):
+            return ()
+        usable = [
+            folder
+            for folder in folders
+            if isinstance(folder, str)
+            and folder.strip()
+            and len(folder) <= MAX_PIAZZA_FOLDER_LENGTH
+        ]
+        return tuple(usable[:MAX_PIAZZA_COURSE_FOLDERS])
 
     def normalize_summary(
         self,

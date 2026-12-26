@@ -53,23 +53,25 @@ def register_piazza_tools(
     @mcp.tool(
         name="list-piazza-courses",
         description=(
-            "List the configured Piazza courses accessible to the user. "
-            "Use a returned course_id with the other Piazza tools."
+            "List the user's Piazza courses and their folders. Use a "
+            "returned course_id with the other Piazza tools. Inactive "
+            "courses are left out unless include_inactive is true or the "
+            "user configured a fixed set of courses."
         ),
         output_schema=LIST_PIAZZA_COURSES_OUTPUT_SCHEMA,
         annotations=_READ_ONLY_ANNOTATIONS,
     )
-    async def list_courses() -> dict[str, Any]:
+    async def list_courses(include_inactive: bool = False) -> dict[str, Any]:
         return await run_tool(
             "list-piazza-courses",
             LIST_PIAZZA_COURSES_OUTPUT_SCHEMA,
-            lambda: get_service().list_courses(),
+            lambda: get_service().list_courses(include_inactive),
         )
 
     @mcp.tool(
         name="list-piazza-posts",
         description=(
-            "List bounded recent post summaries from one configured "
+            "List bounded recent post summaries from one "
             "Piazza course. The maximum limit is 25; never request a "
             "larger value. For recent posts, request one page. To "
             "retrieve all posts, start at offset 0 and request one page "
@@ -112,7 +114,7 @@ def register_piazza_tools(
     @mcp.tool(
         name="list-piazza-filtered-posts",
         description=(
-            "List bounded post summaries from one configured Piazza "
+            "List bounded post summaries from one Piazza "
             "course that match every selected filter (AND, not OR). "
             "Choose one to three unique filters: updated (Piazza's "
             "\"updated\" filter), unread (posts you have not read), "
@@ -225,7 +227,7 @@ def register_piazza_tools(
     @mcp.tool(
         name="search-piazza-posts",
         description=(
-            "Search one configured Piazza course and return bounded post "
+            "Search one Piazza course and return bounded post "
             f"summaries. {_UNTRUSTED_CONTENT_WARNING}"
         ),
         output_schema=SEARCH_PIAZZA_POSTS_OUTPUT_SCHEMA,
